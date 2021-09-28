@@ -1,9 +1,9 @@
 #!/usr/bin/env raku
 
 use Test;
-use Grammar::Protobuf;
+use Protobuf::Grammar;
 
-my \protobuf = Grammar::Protobuf.new;
+my \protobuf = Protobuf::Grammar.new;
 
 ok protobuf.parse("package foo.bar;",:rule<package>), 'package';
 ok protobuf.parse("foo.bar",:rule<fullIdent>), 'fullIdent';
@@ -106,3 +106,6 @@ message outer {
   map<int32, string> my_map = 4;
 }
 PROTO
+
+done-testing;
+

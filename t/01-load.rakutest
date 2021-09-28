@@ -4,5 +4,5 @@ use Test;
 
 plan 1;
 
-use-ok 'Grammar::Protobuf', 'use gramar';
+use-ok 'Protobuf::Grammar', 'use gramar';
 
