@@ -18,6 +18,7 @@ class Protobuf::Message {
 class Protobuf::Field {
   has $.name;
   has $.type;
+  has Bool $.repeated = False;
 }
 
 class Protobuf::Actions {
@@ -57,7 +58,8 @@ class Protobuf::Actions {
 
   method field($/) {
     my $type = ~$<type>;
-    $/.make: Protobuf::Field.new( name => ~$<fieldName>, type => %*messages{ $type } // $type );
+    my $repeated = $<repeated>.chars > 0;
+    $/.make: Protobuf::Field.new( name => ~$<fieldName>, type => %*messages{ $type } // $type, :$repeated );
   }
 
   method service($/) {

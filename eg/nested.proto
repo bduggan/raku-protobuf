@@ -5,6 +5,7 @@ package helloworld;
 service Greeter {
   rpc SayHello (HelloRequest) returns (HelloReply) {}
   rpc Echo (EchoRequest) returns (HelloReply) {}
+  rpc Hellos (Hellos) returns (HelloReply) {}
 }
 
 message HelloRequest {
@@ -20,3 +21,6 @@ message EchoRequest {
   string world = 2;
 }
 
+message Hellos {
+  repeated HelloRequest holas = 1;
+}

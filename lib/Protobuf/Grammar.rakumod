@@ -174,7 +174,7 @@ regex fieldNumber {
 
 # field = [ "repeated" ] type fieldName "=" fieldNumber [ "[" fieldOptions "]" ] ";"
 rule field {
-  [ repeated ]? <type> <fieldName> '=' <fieldNumber> [ '[' <fieldOptions> ']' ]? ';'
+  $<repeated>=[ repeated ]? <type> <fieldName> '=' <fieldNumber> [ '[' <fieldOptions> ']' ]? ';'
 }
 
 # fieldOptions = fieldOption { ","  fieldOption }

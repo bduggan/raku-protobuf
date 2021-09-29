@@ -12,11 +12,13 @@ for $p.services -> $svc {
     for $e.request.fields -> $f {
       say '   name : ' ~ $f.name;
       say '   type : ' ~ $f.type;
+      say ' repeated' if $f.repeated;
     }
     say '  response params ' ~ $e.response.name;
     for $e.response.fields -> $f {
       say '   name : ' ~ $f.name;
       say '   type : ' ~ $f.type;
+      say ' repeated' if $f.repeated;
     }
   }
 }
