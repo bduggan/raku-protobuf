@@ -290,6 +290,7 @@ rule topLevelDef {
 }
 
 rule TOP {
+  :my %*messages;
   [ \s
     | [ '//' \V* [$|\n] ]
   ]*

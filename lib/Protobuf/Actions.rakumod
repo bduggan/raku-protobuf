@@ -26,11 +26,10 @@ class Protobuf::Actions {
     my @things := $<proto>.made.List;
     my @services = @things.grep( * ~~ Protobuf::Service );
     my @messages = @things.grep( * ~~ Protobuf::Message );
-    my %messages = @messages.map: { .name => $_ }
     for @services -> $s {
       for $s.endpoints -> $e {
-        $e.request = %messages{ $e.request.name };
-        $e.response = %messages{ $e.response.name };
+        $e.request = %*messages{ $e.request.name };
+        $e.response = %*messages{ $e.response.name };
       }
     }
     $/.make: Protobuf::Definition.new: :@services, :@messages;
@@ -45,7 +44,11 @@ class Protobuf::Actions {
   }
 
   method message($/) {
-    $/.make: Protobuf::Message.new( name => ~$<messageName>, fields => $<messageBody>.made )
+    my $name = ~$<messageName>;
+    my @fields = $<messageBody>.made;
+    my $msg =  Protobuf::Message.new( :$name, :@fields );
+    %*messages{ $name } = $msg;
+    $/.make: $msg;
   }
 
   method messageBody($/) {
@@ -53,7 +56,8 @@ class Protobuf::Actions {
   }
 
   method field($/) {
-    $/.make: Protobuf::Field.new( name => ~$<fieldName>, type => ~$<type> );
+    my $type = ~$<type>;
+    $/.make: Protobuf::Field.new( name => ~$<fieldName>, type => %*messages{ $type } // $type );
   }
 
   method service($/) {
