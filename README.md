@@ -39,6 +39,7 @@ built by Protobuf::Actions.
         for $e.request.fields -> $f {
           # These are Protobuf::Field's
           say '   name : ' ~ $f.name;
+          # Note that type can be a string or a Protobuf::Message
           say '   type : ' ~ $f.type;
         }
         say '  response params: ' ~ $e.response.name;
