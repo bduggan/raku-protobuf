@@ -178,12 +178,12 @@ rule field {
 }
 
 # fieldOptions = fieldOption { ","  fieldOption }
-regex fieldOptions {
+rule fieldOptions {
   <fieldOption>+ % ','
 }
 
 # fieldOption = optionName "=" constant
-regex fieldOption {
+rule fieldOption {
  <optionName> '=' <constant>
 }
 
@@ -237,7 +237,7 @@ rule enum {
 
 # enumBody = "{" { option | enumField | emptyStatement } "}"
 rule enumBody {
-  '{' [ <option> | <enumField> | <emptyStatement> ]* '}'
+  '{' [ <option> | <enumField> | <emptyStatement> | <reserved> ]* '}'
 }
 
 # enumField = ident "=" intLit [ "[" enumValueOption { ","  enumValueOption } "]" ]";"
