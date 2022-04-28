@@ -52,7 +52,7 @@ built by Protobuf::Actions.
 
 ## AUTHOR
 
-Brian Duggan
+Brian Duggan &lt;bduggan _at_ matatu.org&gt;
 
 ## TODO
 
