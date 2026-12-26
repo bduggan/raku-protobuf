@@ -3,10 +3,28 @@ unit module Protobuf;
 use Protobuf::Grammar;
 use Protobuf::Actions;
 
-sub parse-proto(Str $s) is export {
-  my $a = Protobuf::Actions.new;
-  my $g = Protobuf::Grammar.new.parse($s, actions => $a);
-  return $g.made;
+#| Parse a file; imports are found in its directory
+multi sub parse-proto(IO::Path $file, :$path = $file.parent) is export {
+  parse-proto $file.slurp, :$path
+}
+
+#| Parse a string; imports are found in one or more directories
+multi sub parse-proto(Str $s, :$path = '.') is export {
+  my %loaded;  # files can be imported more than once, but have only one definition
+
+  sub parse($text) {
+    Protobuf::Grammar.new.parse( $text, actions => Protobuf::Actions.new: :&load ).made
+  }
+
+  sub load($name) {
+    CATCH { default { die "$name: { .message }" } }
+    return %loaded{ $name } // die 'imports itself' if %loaded{ $name }:exists;
+    my $file = $path.list.map( *.IO.add: $name ).first( *.f ) or return;
+    %loaded{ $name } = Any;
+    %loaded{ $name } = parse $file.slurp
+  }
+
+  parse $s
 }
 
 =begin pod

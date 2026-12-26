@@ -50,6 +50,9 @@ my %scalars =
 
 sub scalar-named($name) { %scalars{ $name } // die "the type $name is not defined" }
 
+# A type from a missing import is still a name.
+sub is-known($type) { $type !~~ Str or %scalars{ $type }:exists }
+
 # A type is a message, an enum, or the name of a scalar
 
 multi wire(Protobuf::Message $) { LEN }
@@ -137,7 +140,7 @@ method decode($message, $bytes) {
 
 sub defaults($message) {
   my %values;
-  for $message.fields.grep: { .is-map || .repeated || !.has-presence } {
+  for $message.fields.grep: { .is-map || .repeated || !.has-presence && is-known .type } {
     %values{ .name } = .is-map ?? {} !! .repeated ?? [] !! default .type;
   }
   %values

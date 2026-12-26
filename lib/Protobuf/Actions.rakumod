@@ -6,11 +6,16 @@ class Protobuf::Definition {
   has @.services;
   has @.messages;
   has @.enums;
-  has %.types;  # all messages and enums, by full name
+  has %.types;     # all messages and enums, by full name; also imported ones
+  has @.imports;   # the definitions of imported files
+  has @.missing;   # names of imports that were not found
 
   submethod TWEAK {
+    %!types{ .key } = .value for @!imports.map: |*.types;
+    @!missing = flat(@!missing, @!imports.map: |*.missing).unique;
     self!add-type: $_, $!package for flat @!messages, @!enums;
-    self!link-types;
+    self!link-fields: $_ for @!messages;
+    self!link-endpoints;
   }
 
   method !add-type($type, $scope) {
@@ -20,11 +25,13 @@ class Protobuf::Definition {
     self!add-type: $_, $type.full-name for flat $type.messages, $type.enums;
   }
 
-  # Types can be used before they are defined, so this waits for all of them.
-  method !link-types {
-    for %!types.values.grep( Protobuf::Message ) -> $message {
-      .type = self.find-type( .type, $message.full-name ) // .type for $message.fields;
-    }
+  # Types can be used before they are defined, so linking waits for all of them.
+  method !link-fields($message) {
+    .type = self.find-type( .type, $message.full-name ) // .type for $message.fields;
+    self!link-fields: $_ for $message.messages;
+  }
+
+  method !link-endpoints {
     for @!services.map: |*.endpoints {
       .request = self.find-type( .request, $!package ) // .request;
       .response = self.find-type( .response, $!package ) // .response;
@@ -53,6 +60,8 @@ class Protobuf::Definition {
 }
 
 class Protobuf::Actions {
+  #| Takes the name of an imported file, returns its Protobuf::Definition if it can be found
+  has &.load = -> $ { Nil };
 
   method TOP($/) {
     my @things := $<proto>.made.List;
@@ -60,7 +69,15 @@ class Protobuf::Actions {
     my @messages = @things.grep( * ~~ Protobuf::Message );
     my @enums = @things.grep( * ~~ Protobuf::Enum );
     my $package = $<proto><package>.head.made;
-    $/.make: Protobuf::Definition.new: :$package, :@services, :@messages, :@enums;
+    my %found = $<proto><import>».made.unique.map: { $_ => &!load($_) };
+    my @missing = %found.grep( !*.value.defined )».key.sort;
+    my @imports = %found.values.grep: *.defined;
+    $/.make: Protobuf::Definition.new:
+      :$package, :@services, :@messages, :@enums, :@imports, :@missing;
+  }
+
+  method import($/) {
+    $/.make: $<strLit>.substr: 1, *-1
   }
 
   method package($/) {

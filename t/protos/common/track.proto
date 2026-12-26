@@ -1,0 +1,9 @@
+syntax = "proto3";
+package music.common;
+
+import "common/format.proto";
+
+message Track {
+  string name = 1;
+  Format format = 2;
+}

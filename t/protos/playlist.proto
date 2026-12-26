@@ -1,0 +1,12 @@
+syntax = "proto3";
+package music.v1;
+
+import "common/track.proto";
+import public "common/format.proto";
+import weak 'elsewhere/label.proto';
+
+message Playlist {
+  repeated common.Track tracks = 1;
+  common.Format format = 2;
+  elsewhere.Label label = 3;
+}
