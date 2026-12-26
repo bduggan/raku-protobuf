@@ -1,5 +1,5 @@
 {
-  "auth": "cpan:bduggan",
+  "auth": "zef:bduggan",
   "authors": [
     "Brian Duggan"
   ],
@@ -10,10 +10,11 @@
   "provides": {
     "Protobuf": "lib/Protobuf.rakumod",
     "Protobuf::Grammar": "lib/Protobuf/Grammar.rakumod",
-    "Protobuf::Actions": "lib/Protobuf/Actions.rakumod"
+    "Protobuf::Actions": "lib/Protobuf/Actions.rakumod",
+    "Protobuf::Reader": "lib/Protobuf/Reader.rakumod"
   },
   "repo-type": "git",
-  "source-url": "https://git.sr.ht/~bduggan/raku-protobuf",
+  "source-url": "git@github.com/bduggan/raku-protobuf.git",
   "tags": [
     "protobuf"
   ],

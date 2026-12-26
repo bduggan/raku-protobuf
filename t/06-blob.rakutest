@@ -1,0 +1,8 @@
+use Test;
+use Protobuf::Reader;
+
+my ($field, $value) = |Protobuf::Reader.new(bytes => Blob.new(0x12, 5, |'Zoë!'.encode)).fields.head;
+is $field, 2, 'a field from a Blob';
+is $value.text, 'Zoë!', 'and its text';
+
+done-testing;
