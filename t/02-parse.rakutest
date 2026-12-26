@@ -107,5 +107,30 @@ message outer {
 }
 PROTO
 
+ok protobuf.parse('optional int32 x = 1;', :rule<field>)<optional>, 'optional';
+ok protobuf.parse('BELOW = -1;', :rule<enumField>), 'negative enum value';
+ok protobuf.parse('reserved "foo", \'bar\';', :rule<reserved>), 'reserved names';
+ok protobuf.parse('reserved -5 to -1;', :rule<reserved>), 'reserved negative range';
+ok protobuf.parse("/* one\n * two */", :rule<ws>), 'block comment';
+is protobuf.parse('[(a) = "x", (b) = "y"]'.substr(1, *-1), :rule<fieldOptions>)<fieldOption>.elems, 2,
+  'two string options';
+
+ok protobuf.parse(q:to/PROTO/), 'block comments, http options';
+/* license */
+syntax = "proto3"; /* one */ /* two */
+option java_package = "com.example"; // "quoted"
+service Library {
+  rpc GetBook (Book) returns (Book) {
+    option (google.api.http) = {
+      get: "/v1/{name=shelves/*}" // a } in a comment
+      additional_bindings { get: "/v1/}" }
+    };
+  }
+}
+message Book {
+  string name = 1 [(rules) = { min: 1 }, deprecated = true];
+}
+PROTO
+
 done-testing;
 

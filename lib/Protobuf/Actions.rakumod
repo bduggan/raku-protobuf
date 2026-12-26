@@ -3,22 +3,40 @@ class Protobuf::Service {
   has @.endpoints;
 }
 class Protobuf::Definition {
+  has $.package;
   has @.services;
   has @.messages;
+  has @.enums;
 }
 class Protobuf::Endpoint {
   has $.name;
   has $.request is rw;
   has $.response is rw;
 }
+class Protobuf::Enum {
+  has $.name;
+  has @.values;  # name => number, in order; numbers can repeat
+}
 class Protobuf::Message {
   has $.name;
-  has @.fields;
+  has @.fields;    # includes those in maps and oneofs
+  has @.messages;  # nested
+  has @.enums;
 }
 class Protobuf::Field {
   has $.name;
-  has $.type;
+  has $.number;
+  has $.type;      # for a map, the type of the values
+  has $.key-type;  # only for maps
+  has $.oneof;     # name of the oneof it is in
+  has %.options;   # as written, e.g. json_name => '"id"'
   has Bool $.repeated = False;
+  has Bool $.optional = False;
+
+  method is-map { $!key-type.defined }
+
+  #| Undefined unless the option is there
+  method packed { %!options<packed>:exists ?? %!options<packed> eq 'true' !! Bool }
 }
 
 class Protobuf::Actions {
@@ -33,7 +51,13 @@ class Protobuf::Actions {
         $e.response = %*messages{ $e.response.name };
       }
     }
-    $/.make: Protobuf::Definition.new: :@services, :@messages;
+    my @enums = @things.grep( * ~~ Protobuf::Enum );
+    my $package = $<proto><package>.head.made;
+    $/.make: Protobuf::Definition.new: :$package, :@services, :@messages, :@enums;
+  }
+
+  method package($/) {
+    $/.make: ~$<fullIdent>
   }
 
   method proto($/) {
@@ -41,25 +65,61 @@ class Protobuf::Actions {
   }
 
   method topLevelDef($/) {
-    $/.make: $<service>.made // $<message>.made
+    $/.make: $<service>.made // $<message>.made // $<enum>.made
   }
 
   method message($/) {
     my $name = ~$<messageName>;
-    my @fields = $<messageBody>.made;
-    my $msg =  Protobuf::Message.new( :$name, :@fields );
+    my $msg = Protobuf::Message.new: :$name, |$<messageBody>.made;
     %*messages{ $name } = $msg;
     $/.make: $msg;
   }
 
   method messageBody($/) {
-    $/.make: $<field>.map: *.made;
+    my @fields = flat($<field>, $<mapField>, $<oneof>).sort( *.from ).map: |*.made;
+    $/.make: \( :@fields, messages => $<message>».made, enums => $<enum>».made );
+  }
+
+  method enum($/) {
+    $/.make: Protobuf::Enum.new: name => ~$<enumName>, values => $<enumBody><enumField>».made;
+  }
+
+  method enumField($/) {
+    my $number = $<intLit>.made;
+    $/.make: ~$<ident> => $<sign> ?? -$number !! $number;
+  }
+
+  sub make-field($/, |args) {
+    my $type = ~$<type>;
+    Protobuf::Field.new:
+      type => %*messages{ $type } // $type,
+      number => $<fieldNumber><intLit>.made,
+      options => $<fieldOptions>.made // %(),
+      |args;
+  }
+
+  method fieldOptions($/) {
+    $/.make: %( $<fieldOption>.map: { .<optionName>.trim => .<constant>.trim } );
   }
 
   method field($/) {
-    my $type = ~$<type>;
-    my $repeated = $<repeated>.chars > 0;
-    $/.make: Protobuf::Field.new( name => ~$<fieldName>, type => %*messages{ $type } // $type, :$repeated );
+    $/.make: make-field $/, name => ~$<fieldName>, repeated => ?$<repeated>, optional => ?$<optional>;
+  }
+
+  method mapField($/) {
+    $/.make: make-field $/, name => ~$<mapName>, key-type => ~$<keyType>;
+  }
+
+  method oneofField($/) {
+    $/.make: make-field $/, name => ~$<fieldName>, oneof => $*ONEOF;
+  }
+
+  method oneof($/) {
+    $/.make: $<oneofField>».made;
+  }
+
+  method intLit($/) {
+    $/.make: $<hexLit> ?? :16(~$<hexLit>) !! $<octalLit> ?? :8(~$<octalLit>) !! +$/;
   }
 
   method service($/) {

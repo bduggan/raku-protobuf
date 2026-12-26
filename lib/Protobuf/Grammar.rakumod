@@ -4,10 +4,12 @@ grammar Protobuf::Grammar does Grammar::PrettyErrors {
 
 token ws {
   <!ww>
-  [
-    \s
-    | [ '//' \V* [$|\n] ]
-  ]*
+  [ \s | <.comment> ]*
+}
+
+token comment {
+  | '//' \V* [$|\n]
+  | '/*' .*? '*/'
 }
 
 # letter = "A" … "Z" | "a" … "z"
@@ -89,8 +91,8 @@ regex boolLit {
 
 # strLit = ( "'" { charValue } "'" ) |  ( '"' { charValue } '"' )
 regex strLit {
-  | "'" <.charValue>* "'"
-  | '"' <.charValue>* '"'
+  | "'" [ <!before "'"> <.charValue> ]* "'"
+  | '"' [ <!before '"'> <.charValue> ]* '"'
 }
 
 # charValue = hexEscape | octEscape | charEscape | /[^\0\n\\]/
@@ -123,13 +125,19 @@ regex emptyStatement {
   ';'
 }
 
-# constant = fullIdent | ( [ "-" | "+" ] intLit ) | ( [ "-" | "+" ] floatLit ) | strLit | boolLit
+# constant = fullIdent | ( [ "-" | "+" ] intLit ) | ( [ "-" | "+" ] floatLit ) | strLit | boolLit | messageValue
 regex constant {
   | <fullIdent>
   | [ <[-+]>? <intLit> ]
   | [ <[-+]>? <floatLit> ]
   | <strLit>
   | <boolLit>
+  | <messageValue>
+}
+
+# messageValue = "{" text format "}", whose contents are only checked for balance
+token messageValue {
+  '{' [ <-[{}'"/]> | '/' | <.comment> | <.strLit> | <.messageValue> ]* '}'
 }
 
 # syntax = "syntax" "=" quote "proto3" quote ";"
@@ -172,9 +180,9 @@ regex fieldNumber {
   <intLit>
 }
 
-# field = [ "repeated" ] type fieldName "=" fieldNumber [ "[" fieldOptions "]" ] ";"
+# field = [ "repeated" | "optional" ] type fieldName "=" fieldNumber [ "[" fieldOptions "]" ] ";"
 rule field {
-  $<repeated>=[ repeated ]? <type> <fieldName> '=' <fieldNumber> [ '[' <fieldOptions> ']' ]? ';'
+  [ $<repeated>=[ repeated ] | $<optional>=[ optional ] ]? <type> <fieldName> '=' <fieldNumber> [ '[' <fieldOptions> ']' ]? ';'
 }
 
 # fieldOptions = fieldOption { ","  fieldOption }
@@ -189,7 +197,8 @@ rule fieldOption {
 
 # oneof = "oneof" oneofName "{" { oneofField | emptyStatement } "}"
 rule oneof {
-  oneof <oneofName> '{' [ <oneofField> | <emptyStatement> ]* '}'
+  :my $*ONEOF;
+  oneof <oneofName> { $*ONEOF = ~$<oneofName> } '{' [ <oneofField> | <emptyStatement> ]* '}'
 }
 
 # oneofField = type fieldName "=" fieldNumber [ "[" fieldOptions "]" ] ";"
@@ -220,14 +229,21 @@ rule ranges {
   <range>+ % ','
 }
 
-# range =  intLit [ "to" ( intLit | "max" ) ]
+# range =  [ "-" ] intLit [ "to" ( [ "-" ] intLit | "max" ) ]
 rule range {
-  <intLit> [ to [ <intLit> | max ] ]?
+  '-'? <intLit> [ to [ '-'? <intLit> | max ] ]?
 }
 
-# fieldNames = fieldName { "," fieldName }
+# fieldNames = strFieldName { "," strFieldName }
+# Editions leave out the quotes.
 rule fieldNames {
-  <fieldName>+ % ','
+  [ <strFieldName> | <fieldName> ]+ % ','
+}
+
+# strFieldName = "'" fieldName "'" | '"' fieldName '"'
+token strFieldName {
+  | "'" <fieldName> "'"
+  | '"' <fieldName> '"'
 }
 
 # enum = "enum" enumName enumBody
@@ -240,9 +256,9 @@ rule enumBody {
   '{' [ <option> | <enumField> | <emptyStatement> | <reserved> ]* '}'
 }
 
-# enumField = ident "=" intLit [ "[" enumValueOption { ","  enumValueOption } "]" ]";"
+# enumField = ident "=" [ "-" ] intLit [ "[" enumValueOption { ","  enumValueOption } "]" ]";"
 rule enumField {
-  <ident> '=' <intLit>
+  <ident> '=' [ $<sign>='-' ]? <intLit>
   [ '[' <enumValueOption>+ % ',' ']' ]?
   ';'
 }
@@ -291,9 +307,7 @@ rule topLevelDef {
 
 rule TOP {
   :my %*messages;
-  [ \s
-    | [ '//' \V* [$|\n] ]
-  ]*
+  [ \s | <.comment> ]*
   <proto>
 }
 
