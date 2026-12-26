@@ -1,0 +1,29 @@
+syntax = "proto3";
+package music;
+
+enum Format {
+  UNKNOWN = 0;
+  VINYL = 1;
+  CASSETTE = 2;
+}
+
+message Track {
+  string name = 1;
+  int32 seconds = 2;
+}
+
+message Album {
+  string title = 1;
+  Format format = 2;
+  repeated Track tracks = 3;
+  map<string, int32> charts = 4;
+  optional int32 year = 5;
+}
+
+message Search {
+  string text = 1;
+}
+
+service Library {
+  rpc Find (Search) returns (Album);
+}

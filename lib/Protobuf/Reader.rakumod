@@ -41,7 +41,10 @@ method take-bytes($n) {
 }
 
 #| Each field's number and value, read as they are needed; nested messages are readers too
-method fields {
+method fields { self.records.map: -> ($number, $, $value) { ($number, $value) } }
+
+#| Each field's number, wire type and value
+method records {
   gather while $!pos < $!end {
     my $key = self.varint;
     my $value = do given $key +& 7 {
@@ -51,7 +54,7 @@ method fields {
       when 5 { self.take-bytes: 4 }
       default { die "unexpected wire type $_" }
     }
-    take ($key +> 3, $value);
+    take ($key +> 3, $key +& 7, $value);
   }
 }
 
@@ -131,6 +134,10 @@ can be helpful in browsers or other places where more efficient or native decode
 
 A sequence with the number and value of each field.  The value is a number for a varint,
 and another reader for everything else.  Groups are not supported.
+
+=head2 records
+
+Like C<fields>, but with three things for each field: the number, the wire type and the value.
 
 =head2 varint, varints
 

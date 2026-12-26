@@ -1,7 +1,6 @@
-#| Turns hashes into bytes and back, following a Protobuf::Message
+#| Turns the attributes of a Protobuf::Object into bytes, and back
 unit class Protobuf::Codec;
 
-use Protobuf::Model;
 use Protobuf::Reader;
 use Protobuf::Writer;
 
@@ -14,80 +13,126 @@ my &zigzag   = &Protobuf::Writer::zigzag;
 my &unzigzag = &Protobuf::Reader::zigzag;
 my &signed   = &Protobuf::Reader::signed;
 
-my subset Signed32   of Int where -2³¹ ≤ * < 2³¹;
-my subset Signed64   of Int where -2⁶³ ≤ * < 2⁶³;
-my subset Unsigned32 of Int where 0 ≤ * < 2³²;
-my subset Unsigned64 of Int where 0 ≤ * < 2⁶⁴;
+# These three know how to write a value, and read it from a number (for a VARINT) or a reader.
 
-my class Scalar-Type {
+my class Scalar-Kind {
   has $.wire;
-  has $.default;
-  has &.write;  # takes a writer and a value
-  has &.read;   # takes a number for a VARINT, or else a reader
+  has &.writer;
+  has &.reader;
+  method write($w, $value) { &!writer( $w, $value ) }
+  method read($raw)        { &!reader( $raw ) }
 }
 
-sub scalar($wire, $default, &write, &read) {
-  Scalar-Type.new: :$wire, :$default, :&write, :&read
+my class Enum-Kind {
+  has $.enum;
+  has %!by-number = $!enum.^enum_value_list.reverse.map: { .value => $_ };  # the first name wins
+  method wire              { VARINT }
+  method write($w, $value) { $w.varint: $value.value }
+  method read($raw)        { %!by-number{ signed $raw, 32 } }  # undefined if there is no name for it
 }
+
+my class Message-Kind {
+  has $.class;
+  method wire              { LEN }
+  method write($w, $value) { $w.prefixed: $value.encode }
+  method read($raw)        { merge $!class.new, $raw }
+}
+
+sub scalar($wire, &writer, &reader) { Scalar-Kind.new: :$wire, :&writer, :&reader }
 
 my %scalars =
-  int32    => scalar( VARINT, 0, -> $w, Signed32 $n   { $w.varint: $n },        { signed $_, 32 } ),
-  int64    => scalar( VARINT, 0, -> $w, Signed64 $n   { $w.varint: $n },        { signed $_ } ),
-  uint32   => scalar( VARINT, 0, -> $w, Unsigned32 $n { $w.varint: $n },        { $_ % 2³² } ),
-  uint64   => scalar( VARINT, 0, -> $w, Unsigned64 $n { $w.varint: $n },        { $_ % 2⁶⁴ } ),
-  sint32   => scalar( VARINT, 0, -> $w, Signed32 $n   { $w.varint: zigzag $n }, { unzigzag $_ % 2³² } ),
-  sint64   => scalar( VARINT, 0, -> $w, Signed64 $n   { $w.varint: zigzag $n }, { unzigzag $_ % 2⁶⁴ } ),
-  bool     => scalar( VARINT, False, -> $w, Bool $b   { $w.varint: +$b },       { ?$_ } ),
-  fixed32  => scalar( I32, 0,    -> $w, Unsigned32 $n { $w.fixed32: $n },       { .fixed32 } ),
-  sfixed32 => scalar( I32, 0,    -> $w, Signed32 $n   { $w.fixed32: $n },       { .sfixed32 } ),
-  float    => scalar( I32, 0e0,  -> $w, Real $n       { $w.float: $n },         { .float } ),
-  fixed64  => scalar( I64, 0,    -> $w, Unsigned64 $n { $w.fixed64: $n },       { .fixed64 } ),
-  sfixed64 => scalar( I64, 0,    -> $w, Signed64 $n   { $w.fixed64: $n },       { .sfixed64 } ),
-  double   => scalar( I64, 0e0,  -> $w, Real $n       { $w.double: $n },        { .double } ),
-  string   => scalar( LEN, '',   -> $w, Str $text     { $w.prefixed: $text.encode }, { .text } ),
-  bytes    => scalar( LEN, Blob.new, -> $w, Blob $b   { $w.prefixed: $b },      { .blob } ),
+  Int32    => scalar( VARINT, -> $w, $n { $w.varint: $n },         { signed $_, 32 } ),
+  Int64    => scalar( VARINT, -> $w, $n { $w.varint: $n },         { signed $_ } ),
+  UInt32   => scalar( VARINT, -> $w, $n { $w.varint: $n },         { $_ % 2³² } ),
+  UInt64   => scalar( VARINT, -> $w, $n { $w.varint: $n },         { $_ % 2⁶⁴ } ),
+  SInt32   => scalar( VARINT, -> $w, $n { $w.varint: zigzag $n },  { unzigzag $_ % 2³² } ),
+  SInt64   => scalar( VARINT, -> $w, $n { $w.varint: zigzag $n },  { unzigzag $_ % 2⁶⁴ } ),
+  Bool     => scalar( VARINT, -> $w, $b { $w.varint: +$b },        { ?$_ } ),
+  Fixed32  => scalar( I32,    -> $w, $n { $w.fixed32: $n },        { .fixed32 } ),
+  SFixed32 => scalar( I32,    -> $w, $n { $w.fixed32: $n },        { .sfixed32 } ),
+  Float    => scalar( I32,    -> $w, $n { $w.float: $n },          { .float } ),
+  Fixed64  => scalar( I64,    -> $w, $n { $w.fixed64: $n },        { .fixed64 } ),
+  SFixed64 => scalar( I64,    -> $w, $n { $w.fixed64: $n },        { .sfixed64 } ),
+  Double   => scalar( I64,    -> $w, $n { $w.double: $n },         { .double } ),
+  Str      => scalar( LEN,    -> $w, $s { $w.prefixed: $s.encode }, { .text } ),
+  Blob     => scalar( LEN,    -> $w, $b { $w.prefixed: $b },       { .blob } ),
 ;
 
-sub scalar-named($name) { %scalars{ $name } // die "the type $name is not defined" }
+sub short-name($type) { $type.^name.split('::').tail }
 
-# A type from a missing import is still a name.
-sub is-known($type) { $type !~~ Str or %scalars{ $type }:exists }
-
-# A type is a message, an enum, or the name of a scalar
-
-multi wire(Protobuf::Message $) { LEN }
-multi wire(Protobuf::Enum $)    { VARINT }
-multi wire($name)               { scalar-named($name).wire }
-
-multi write($w, Protobuf::Message $message, $value) {
-  die "expected a hash for $message, got $value.raku()" unless $value ~~ Associative;
-  $w.prefixed: Protobuf::Codec.encode: $message, $value
+sub kind-of($type) {
+  return Message-Kind.new: class => $type
+    if $type.HOW ~~ Metamodel::ClassHOW and $type.^can: 'protobuf-layout';
+  return Enum-Kind.new: enum => $type if $type.HOW ~~ Metamodel::EnumHOW;
+  %scalars{ short-name $type } // die "{ $type.^name } cannot be sent; use a type from Protobuf::Types"
 }
-multi write($w, Protobuf::Enum $enum, $value) { write $w, 'int32', $enum.number-of: $value }
-multi write($w, $name, $value)                { scalar-named($name).write.( $w, $value ) }
 
-multi read(Protobuf::Message $message, $raw) { merge $message, $raw, defaults $message }
-multi read(Protobuf::Enum $enum, $raw)       { $enum.name-of: signed $raw, 32 }
-multi read($name, $raw)                      { scalar-named($name).read.( $raw ) }
+#| One attribute
+class Field {
+  has $.attribute;
+  has $.number = $!attribute.field-number;
+  has $.name = $!attribute.name.substr: 2;
+  has %.options = $!attribute.field-options;
+  has $.oneof = %!options<oneof>;
+  has Bool $.repeated = $!attribute.name.starts-with: '@';
+  has Bool $.is-map = $!attribute.name.starts-with: '%';
+  has $.type = $!repeated || $!is-map ?? $!attribute.type.of !! $!attribute.type;
+  has $.kind = kind-of $!type;
+  has $.key-type = $!is-map ?? $!attribute.type.keyof !! Nil;
+  has $.key-kind = $!is-map ?? kind-of( $!key-type ) !! Nil;
 
-multi default(Protobuf::Message $message) { defaults $message }
-multi default(Protobuf::Enum $enum)       { $enum.name-of: 0 }
-multi default($name)                      { scalar-named($name).default }
+  #| Is "not set" different from having the default value?
+  has Bool $.has-presence = so %!options<optional> || $!oneof || $!kind ~~ Message-Kind;
 
-method encode($message, %values) {
-  for %values.keys.grep: { !$message.field-named: $_ } {
-    die "$message has no field named $_"
+  #| The container, so this can be assigned to
+  method of($object) is raw { $!attribute.get_value: $object }
+
+  #| Keys are often strings, like in { 1 => 'one' }
+  method to-keys(%values) {
+    my %typed{Mu} = %values.pairs.map: { self!to-key( .key ) => .value };
+    %typed
   }
-  my %oneofs = $message.fields.grep({ .oneof && %values{ .name }.defined }).classify: *.oneof;
-  for %oneofs.values.grep: * > 1 {
-    die "$message: only one of { .map( *.name ).join: ', ' } can be set"
+
+  method !to-key($key) {
+    return $key unless $key ~~ Str;
+    return $key.Int unless $!key-type ~~ Bool;
+    die "$key is not a Bool" unless $key.lc eq 'true' | 'false';
+    $key.lc eq 'true'
+  }
+}
+
+#| All of the fields in a class
+class Layout {
+  has $.class;
+  has @.fields = $!class.^attributes( :local ).grep( *.?field-number ).map({ Field.new: attribute => $_ })
+    .sort: *.number;
+  has %.by-name = @!fields.map: { .name => $_ };
+  has %.by-number = @!fields.map: { .number => $_ };
+  has @!keyed-maps = @!fields.grep: { .is-map && .key-type !~~ Str };
+  has %.oneofs = @!fields.grep( *.oneof ).classify: *.oneof;
+  has $.name = short-name $!class;
+
+  #| Check the arguments for a new object, and return any that need another value
+  method check(%values) {
+    for %values.keys.grep: { !%!by-name{ $_ } } {
+      die "$!name has no attribute named $_"
+    }
+    @!keyed-maps.grep({ %values{ .name } ~~ Associative }).map({ .name => .to-keys: %values{ .name } }).Hash
+  }
+}
+
+method encode($object) {
+  my $layout = $object.protobuf-layout;
+  for $layout.oneofs.values.map: *.grep: { .of( $object ).defined } {
+    die "{ $layout.name }: only one of { $_».name.join: ', ' } can be set" if $_ > 1;
   }
 
   my $w = Protobuf::Writer.new;
-  for $message.in-order -> $field {
-    CATCH { default { die "{ $message }.{ $field.name }: { .message }" } }
-    write-field $w, $field, $_ with %values{ $field.name };
+  for $layout.fields -> $field {
+    CATCH { default { die "{ $layout.name }.{ $field.name }: { .message }" } }
+    write-field $w, $field, $_ with $field.of: $object;
   }
+  $w.bytes.append: $_ with $object.unknown-fields;
   $w.bytes
 }
 
@@ -96,107 +141,120 @@ sub write-field($w, $field, $value) {
   return write-list $w, $field, $value if $field.repeated;
 
   my $written = Protobuf::Writer.new;
-  write $written, $field.type, $value;
+  $field.kind.write: $written, $value;
   # The default value of any type is written as zeros.
   return unless $field.has-presence or $written.bytes.first: * > 0;
-  $w.tag: $field.number, wire $field.type;
+  $w.tag: $field.number, $field.kind.wire;
   $w.bytes.append: $written.bytes;
 }
 
-sub write-list($w, $field, $values) {
-  die "expected a list, got $values.raku()" unless $values ~~ Positional | Seq;
-  my $wire = wire $field.type;
-  if $wire == LEN or $field.packed.defined && !$field.packed {
-    write $w.tag($field.number, $wire), $field.type, $_ for @$values;
-  } elsif @$values {
+sub write-list($w, $field, @values) {
+  return unless @values;
+  die "item { @values.first: !*.defined, :k } is not defined" if @values.first: !*.defined, :k;
+  my $kind = $field.kind;
+  if $kind.wire == LEN or $field.options<packed> === False {
+    $kind.write: $w.tag( $field.number, $kind.wire ), $_ for @values;
+  } else {
     my $packed = Protobuf::Writer.new;
-    write $packed, $field.type, $_ for @$values;
+    $kind.write: $packed, $_ for @values;
     $w.field: $field.number, $packed;
   }
 }
 
 # On the wire, a map is a list of messages with a key and a value.
-sub write-map($w, $field, $values) {
-  die "expected a hash, got $values.raku()" unless $values ~~ Associative;
-  my $key-type = $field.key-type;
-  for $values.pairs.map({ to-key(.key, $key-type) => .value }).sort: *.key -> (:$key, :$value) {
+sub write-map($w, $field, %values) {
+  my ($key-kind, $kind) = $field.key-kind, $field.kind;
+  for %values.pairs.sort: *.key -> (:$key, :$value) {
+    die "the value for $key is not defined" unless $value.defined;
     my $entry = Protobuf::Writer.new;
-    write $entry.tag(1, wire $key-type), $key-type, $key;
-    write $entry.tag(2, wire $field.type), $field.type, $value;
+    $key-kind.write: $entry.tag( 1, $key-kind.wire ), $key;
+    $kind.write: $entry.tag( 2, $kind.wire ), $value;
     $w.field: $field.number, $entry;
   }
 }
 
-# The keys of a hash are usually strings.
-sub to-key($key, $type) {
-  return $key if $type eq 'string' or $key !~~ Str;
-  return $key.lc eq 'true' if $type eq 'bool' and $key.lc eq 'true' | 'false';
-  $key.Int
-}
-
-method decode($message, $bytes) {
-  read $message, Protobuf::Reader.new: :$bytes
-}
-
-sub defaults($message) {
-  my %values;
-  for $message.fields.grep: { .is-map || .repeated || !.has-presence && is-known .type } {
-    %values{ .name } = .is-map ?? {} !! .repeated ?? [] !! default .type;
-  }
-  %values
+method decode($class, $bytes) {
+  merge $class.new, Protobuf::Reader.new: :$bytes
 }
 
 # Values can arrive in pieces: the last one wins, but lists and nested messages are combined.
-sub merge($message, $reader, %values) {
-  for $reader.fields -> ($number, $raw) {
-    with $message.field-numbered: $number -> $field {
-      CATCH { default { die "{ $message }.{ $field.name }: { .message }" } }
-      if $field.is-map      { read-entry $field, $raw, %values{ $field.name } }
-      elsif $field.repeated { read-list $field, $raw, %values{ $field.name } }
-      else                  { read-one $message, $field, $raw, %values }
+sub merge($object, $reader) {
+  my $layout = $object.protobuf-layout;
+  for $reader.records -> ($number, $wire, $raw) {
+    my $field = $layout.by-number{ $number };
+    CATCH { default { die "{ $layout.name }.{ $field ?? $field.name !! $number }: { .message }" } }
+    next if $field and read-field $object, $field, $wire, $raw;
+    keep-unknown $object, $number, $wire, $raw;
+  }
+  $object
+}
+
+sub keep-unknown($object, $number, $wire, $raw) {
+  my $w = Protobuf::Writer.new;
+  $w.bytes.append: $_ with $object.unknown-fields;
+  $w.tag: $number, $wire;
+  given $wire {
+    when VARINT { $w.varint: $raw % 2⁶⁴ }
+    when LEN    { $w.prefixed: $raw.blob }
+    default     { $w.bytes.append: $raw.blob }
+  }
+  $object.unknown-fields = $w.bytes;
+}
+
+# These return False for things that the class has no place for.
+
+sub read-field($object, $field, $wire, $raw) {
+  return read-entry $object, $field, $wire, $raw if $field.is-map;
+  return read-list $object, $field, $wire, $raw if $field.repeated;
+  return False unless $wire == $field.kind.wire;
+
+  my $current := $field.of: $object;
+  if $field.kind ~~ Message-Kind and $current.defined {
+    merge $current, $raw;
+  } else {
+    $current = $field.kind.read( $raw ) // return False;
+  }
+  with $field.oneof {
+    .of( $object ) = Nil for $object.protobuf-layout.oneofs{ $_ }.grep: * !=== $field;
+  }
+  True
+}
+
+sub read-list($object, $field, $wire, $raw) {
+  my $kind = $field.kind;
+  my @values := $field.of: $object;
+  if $wire == $kind.wire {
+    @values.push: $kind.read( $raw ) // return False;
+  } elsif $wire == LEN {
+    until $raw.done {
+      my $item = $kind.wire == VARINT ?? $raw.varint !! $raw;
+      with $kind.read: $item { @values.push: $_ }
+      else { keep-unknown $object, $field.number, VARINT, $item }
     }
-  }
-  %values
-}
-
-# Skip a value that was sent as some other type.
-sub fits($raw, $type) { ($raw ~~ Int) == (wire($type) == VARINT) }
-
-sub read-one($message, $field, $raw, %values) {
-  return unless fits $raw, $field.type;
-  with $field.oneof -> $oneof {
-    %values{ .name }:delete for $message.fields.grep: { .oneof ~~ $oneof && .name ne $field.name };
-  }
-  my $name = $field.name;
-  if $field.type ~~ Protobuf::Message and %values{ $name } {
-    merge $field.type, $raw, %values{ $name };
   } else {
-    %values{ $name } = read $field.type, $raw;
+    return False
   }
+  True
 }
 
-sub read-list($field, $raw, @values) {
-  my $type = $field.type;
-  if wire($type) == VARINT {
-    @values.push: read $type, $_ for $raw ~~ Int ?? $raw !! |$raw.varints;
-  } elsif $raw ~~ Int {
-    return
-  } elsif wire($type) == LEN {
-    @values.push: read $type, $raw;
-  } else {
-    @values.push: read $type, $raw until $raw.done;
-  }
-}
-
-sub read-entry($field, $raw, %values) {
-  return if $raw ~~ Int;
-  my $key = default $field.key-type;
-  my $value = default $field.type;
-  for $raw.fields -> ($number, $part) {
+sub read-entry($object, $field, $wire, $raw) {
+  return False unless $wire == LEN;
+  my ($key, $value);
+ 
+  for $raw.clone.records -> ($number, $wire, $part) {  # $raw is still needed if this returns False
     given $number {
-      when 1 { $key = read $field.key-type, $part if fits $part, $field.key-type }
-      when 2 { $value = read $field.type, $part if fits $part, $field.type }
+      when 1 { $key = $field.key-kind.read: $part if $wire == $field.key-kind.wire }
+      when 2 { $value = $field.kind.read( $part ) // return False if $wire == $field.kind.wire }
     }
   }
-  %values{ $key } = $value;
+  # A missing key or value has the default for its type, and that is sent as zeros.
+  $key //= zero $field.key-kind;
+  $value //= zero $field.kind;
+  $field.of( $object ){ $key } = $value;
+  True
+}
+
+sub zero($kind) {
+  $kind.read: $kind.wire == VARINT ?? 0 !! Protobuf::Reader.new:
+    bytes => Blob.new: 0 xx ( $kind.wire == I32 ?? 4 !! $kind.wire == I64 ?? 8 !! 0 )
 }

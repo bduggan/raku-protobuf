@@ -289,9 +289,9 @@ rule service {
 #        messageType ")" (( "{" {option | emptyStatement } "}" ) | ";")
 rule rpc {
   rpc
-  <rpcName> '(' [ stream ]? <request=messageType> ')'
+  <rpcName> '(' [ $<takes-stream>=[ stream ] ]? <request=messageType> ')'
   returns
-     '(' [ stream ]? <response=messageType> ')'
+     '(' [ $<returns-stream>=[ stream ] ]? <response=messageType> ')'
   [[ '{' [<option> | <emptyStatement>]* '}' ] | ';']
 }
 

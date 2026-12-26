@@ -1,0 +1,35 @@
+use Test;
+
+my $root = $?FILE.IO.absolute.IO.parent.parent;
+my $proto = $root.child: 'eg/music.proto';
+
+sub command(*@args, :$in = '') {
+  my $proc = run $*EXECUTABLE, '-I', $root.child('lib'), $root.child('bin/protoc-raku'), |@args, :in, :out, :err;
+  $proc.in.print: $in;
+  my $ = $proc.in.close;  # in sink context, this would throw if the command failed
+  %( out => $proc.out.slurp(:close).trim, err => $proc.err.slurp(:close), ok => ?$proc )
+}
+
+like command( $proto )<out>, /'service name Library'/, 'list services';
+like command( in => $proto.slurp )<out>, /'service name Library'/, 'from standard input';
+
+my $dir = $*TMPDIR.child: "protobuf-command-$*PID";
+$dir.mkdir;
+LEAVE { run 'rm', '-r', ~$_ with $dir }
+indir $dir, {
+  is command( 'generate', $proto )<out>, 'lib/Proto/Music.rakumod', 'generate says what it writes';
+  ok 'lib/Proto/Music.rakumod'.IO.e, 'by default to lib and Proto';
+
+  command 'generate', $proto, '--output=src', '--namespace=My::Messages';
+  like 'src/My/Messages/Music.rakumod'.IO.slurp, /'unit module My::Messages::Music;'/, 'or somewhere else';
+
+  command 'generate', $root.child('t/protos/common/track.proto'), '--path=' ~ $root.child('t/protos');
+  ok 'lib/Proto/Common/Format.rakumod'.IO.e, 'imported files, with a path';
+
+  'bad.proto'.IO.spurt: 'syntax = "proto3"; message Album { Nope x = 1; }';
+  my %bad = command 'generate', 'bad.proto';
+  nok %bad<ok>, 'a bad file';
+  like %bad<err>, /'Album.x: the type Nope is not defined'/, 'has an error message';
+}
+
+done-testing;

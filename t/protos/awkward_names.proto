@@ -1,0 +1,42 @@
+/* Comments and options stay out of the generated code: }; die "comment"; { */
+syntax = "proto3";
+package very.awkward;
+
+option java_package = "}; die 'option'; {";
+
+enum Size { Int32 = 0; BIG = 5; LARGE = 5; LOST = -1; }
+
+message Str {
+  string new = 1;
+  string encode = 2;
+  int32 release_year = 3 [json_name = "}; die 'json'"];
+  int32 track_2 = 4;
+  bool camelCase = 5;
+  repeated int32 values = 6;
+  string item = 7;
+  Str list = 8;
+  bytes odd__name = 9;
+}
+
+message Box {
+  enum Kind { UNKNOWN = 0; WOOD = 1; }
+  message Box { Kind kind = 1; Bag.Kind other = 2; }
+  Box inner = 1;
+  Bag.Pocket pocket = 2;
+  .very.awkward.Box outer = 3;
+  Str Str = 4;
+  Size size = 5;
+}
+
+message Bag {
+  enum Kind { UNKNOWN = 0; PAPER = 1; }
+  message Pocket { Box box = 1; map<bool, Kind> kinds = 2; }
+  oneof choice { string a_name = 1; Pocket a_pocket = 2; Kind a_kind = 3; }
+}
+
+message Nothing { }
+
+service Watch {
+  rpc Look (Nothing) returns (stream Box);
+  rpc Tell (stream Str) returns (Nothing);
+}

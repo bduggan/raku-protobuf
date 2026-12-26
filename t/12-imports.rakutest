@@ -2,20 +2,16 @@ use Test;
 use Protobuf;
 
 my $dir = $?FILE.IO.parent.child: 'protos';
-my $p = parse-proto $dir.child('playlist.proto');
+my $p = parse-proto $dir.child: 'playlist.proto';
 
+is $p.file, 'playlist.proto', 'the name of the file';
 is $p.messages».name, 'Playlist', 'only the messages in this file';
 my %type = $p.messages.head.fields.map: { .name => .type };
 is %type<tracks>.full-name, 'music.common.Track', 'an imported message';
-ok %type<format> === %type<tracks>.field-named('format').type, 'one definition, imported twice';
+ok %type<format> === %type<tracks>.fields.first( *.name eq 'format' ).type, 'one definition, imported twice';
 is $p.missing, 'elsewhere/label.proto', 'a missing import';
 is %type<label>, 'elsewhere.Label', 'its types stay strings';
-
-my %playlist = tracks => [ { name => 'one', format => 'VINYL' }, ], format => 'VINYL';
-is-deeply $p.decode('Playlist', $p.encode: 'Playlist', %playlist), %playlist, 'there and back';
-throws-like { $p.decode: 'Playlist', [0x1A, 0] }, Exception, 'data with a missing type',
-  message => 'Playlist.label: the type elsewhere.Label is not defined';
-is $p.decode('music.common.Track', [16, 1]), { name => '', format => 'VINYL' }, 'use an imported type directly';
+is parse-proto( $dir.child('common/track.proto'), path => $dir ).file, 'common/track.proto', 'a name in the path';
 
 my $text = q:to/PROTO/;
   syntax = "proto3";

@@ -1,0 +1,46 @@
+#!/usr/bin/env raku
+
+use Protobuf;
+use Protobuf::Generator;
+
+my %*SUB-MAIN-OPTS = :named-anywhere;
+
+#| Write modules with a class for each message, also for imported files
+multi MAIN('generate',
+  *@protos,               #= .proto files
+  :$output = 'lib',       #= the directory for the modules
+  :$namespace = 'Proto',  #= the first part of their names
+  :@path,                 #= directories with imported files; the default is where the .proto file is
+) {
+  for @protos {
+    my $definition = parse-proto .IO, |(:@path if @path);
+    .say for Protobuf::Generator.new( :$definition, :$namespace ).write( $output )».relative;
+  }
+}
+
+# This is last, since the first one that matches is used.
+#| List the services in proto files, or in standard input
+multi MAIN(*@files) {
+  describe $_ for @files ?? @files.map({ parse-proto .IO }) !! parse-proto $*IN.slurp;
+}
+
+sub describe($p) {
+  for $p.services -> $svc {
+    say "service name " ~ $svc.name;
+    for $svc.endpoints -> $e {
+      say " endpoint  " ~ $e.name;
+      describe-message 'request', $e.request;
+      describe-message 'response', $e.response;
+    }
+  }
+}
+
+sub describe-message($title, $message) {
+  say "  $title params $message";
+  return if $message ~~ Str;  # from an import that was not found
+  for $message.fields -> $f {
+    say '   name : ' ~ $f.name;
+    say '   type : ' ~ ( $f.is-map ?? "map<{ $f.key-type }, { $f.type }>" !! $f.type );
+    say ' repeated' if $f.repeated;
+  }
+}

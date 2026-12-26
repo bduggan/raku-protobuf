@@ -1,0 +1,9 @@
+syntax = "proto3";
+package elsewhere;
+
+message Label {
+  string name = 1;
+  double share = 2;
+  bytes logo = 3;
+  map<bool, float> rates = 4;
+}

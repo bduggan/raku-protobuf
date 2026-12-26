@@ -1,7 +1,7 @@
 use Protobuf::Model;
-use Protobuf::Codec;
 
 class Protobuf::Definition {
+  has $.file is rw;  # its name, as other files import it
   has $.package;
   has @.services;
   has @.messages;
@@ -37,18 +37,6 @@ class Protobuf::Definition {
       .response = self.find-type( .response, $!package ) // .response;
     }
   }
-
-  method !message($name) {
-    my $type = self.find-type: $name;
-    return $type if $type ~~ Protobuf::Message:D;
-    die "There is no message named $name";
-  }
-
-  #| Turn a hash into bytes
-  method encode($name, %values) { Protobuf::Codec.encode: self!message($name), %values }
-
-  #| Turn bytes into a hash
-  method decode($name, $bytes) { Protobuf::Codec.decode: self!message($name), $bytes }
 
   #| Look for a name in a scope like "package.Outer.Inner", then in the ones around it
   method find-type($name, $scope = $!package) {
@@ -147,7 +135,9 @@ class Protobuf::Actions {
   }
 
   method rpc($/) {
-    $/.make: Protobuf::Endpoint.new(name => ~$<rpcName>, request => $<request>.?made, response => $<response>.?made )
+    $/.make: Protobuf::Endpoint.new:
+      name => ~$<rpcName>, request => $<request>.made, response => $<response>.made,
+      takes-stream => ?$<takes-stream>, returns-stream => ?$<returns-stream>;
   }
 
   method messageType($/) {

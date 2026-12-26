@@ -1,0 +1,185 @@
+#| Writes Raku classes for a Protobuf::Definition
+unit class Protobuf::Generator;
+
+use Protobuf::Model;
+
+has $.definition;
+has $.namespace = 'Proto';
+
+# full name => the Protobuf::Definition that has it
+has %!home;
+
+submethod TWEAK {
+  for self.definitions -> $d {
+    my @types = |$d.messages, |$d.enums;
+    while @types.shift -> $type {
+      %!home{ $type.full-name } = $d;
+      @types.append: |$type.messages, |$type.enums if $type ~~ Protobuf::Message;
+    }
+  }
+}
+
+# How each scalar looks in Raku, and its default
+my %scalars =
+  double   => ( Double   => '0e0' ),   float    => ( Float    => '0e0' ),
+  int32    => ( Int32    => '0' ),     int64    => ( Int64    => '0' ),
+  uint32   => ( UInt32   => '0' ),     uint64   => ( UInt64   => '0' ),
+  sint32   => ( SInt32   => '0' ),     sint64   => ( SInt64   => '0' ),
+  fixed32  => ( Fixed32  => '0' ),     fixed64  => ( Fixed64  => '0' ),
+  sfixed32 => ( SFixed32 => '0' ),     sfixed64 => ( SFixed64 => '0' ),
+  bool     => ( Bool     => 'False' ), string   => ( Str      => "''" ),
+  bytes    => ( Blob     => 'Blob.new' );
+
+# Generated code uses these types, so nothing else can have their names.
+my $type-names = set |%scalars.values».key, <Protobuf Supply Int Real Any Mu Nil True False>;
+
+# An attribute with one of these names would hide a method that every object needs.
+my $method-names = set <
+  new bless clone defined encode decode unknown-fields protobuf-layout raku gist
+  Str Bool isa does can sink WHICH WHAT WHO HOW VAR ACCEPTS BUILDALL
+>;
+
+sub type-name($name) { $name ∈ $type-names ?? $name ~ '_' !! $name }
+
+#| release_year is release-year, but track_2 stays the same: a number cannot follow a hyphen
+sub attribute-name($name) {
+  my $kebab = $name.subst: / <?after <[A..Z a..z 0..9]>> '_' <?before <[A..Z a..z]>> /, '-', :g;
+  $kebab ∈ $method-names ?? $kebab ~ '_' !! $kebab
+}
+
+#| The definition and everything it imports, with imports first
+method definitions {
+  my @all;
+  sub visit($d) {
+    visit $_ for $d.imports;
+    @all.push: $d unless $d === any @all;
+  }
+  visit $!definition;
+  @all
+}
+
+#| common/track_list.proto is Proto::Common::TrackList
+method module-name($d) {
+  die 'This proto has no file name, so there is no name for its module' without $d.file;
+  my @parts = $d.file.IO.extension('').Str.split('/').map: *.comb( /<[A..Z a..z 0..9]>+/ )».tc.join;
+  ( $!namespace || Empty, |@parts.grep( *.chars ).map: { .match(/^\d/) ?? "P$_" !! $_ } ).join: '::'
+}
+
+#| The name of a type inside its own module
+method local-name($type) {
+  my $package = %!home{ $type.full-name }.package;
+  my $name = $package ?? $type.full-name.substr: $package.chars + 1 !! $type.full-name;
+  $name.split('.').map( &type-name ).join: '::'
+}
+
+method service-name($service) { type-name $service.name }
+
+#| The complete name of a type, with its module
+method full-name($type) {
+  self.module-name( %!home{ $type.full-name } ) ~ '::' ~ self.local-name: $type
+}
+
+#| The source of a module for one definition
+method module($d = $!definition) {
+  my $name = self.module-name: $d;
+  my @needs = self!used-types( $d ).map({ %!home{ .full-name } }).grep( * !=== $d )
+    .map({ self.module-name: $_ }).unique.sort;
+  ( "# Generated from $d.file() by protoc-raku.  Changes will be overwritten.",
+    'use Protobuf::Types;',
+    'use Protobuf::Object;',
+    |@needs.map({ "need $_;" }),
+    "unit module $name;",
+    '',
+    self!body: $d
+  ).join: "\n"
+}
+
+#| Write a module for each of the definitions, and return the files
+method write($directory = 'lib') {
+  my %sources = self.definitions.map: { self.module-name( $_ ) => self.module: $_ };
+  my %files = %sources.keys.map: { $_ => $directory.IO.add: .subst( '::', '/', :g ) ~ '.rakumod' };
+  for %files.values.grep: { .e && !.slurp.starts-with: '# Generated from ' } {
+    die "$_ was not generated, so it will not be replaced"
+  }
+  %files.sort.map: -> (:key($module), :value($file)) {
+    $file.parent.mkdir;
+    $file.spurt: %sources{ $module };
+    $file
+  }
+}
+
+sub nested($message) { $message, |$message.messages.map: |*.&nested }
+
+method !used-types($d) {
+  my @fields = $d.messages.map( |*.&nested ).map: |*.fields;
+  my @endpoints = $d.services.map: |*.endpoints;
+  ( |@fields».type, |@endpoints.map: { |( .request, .response ) } ).grep: * !~~ Str
+}
+
+method !body($d) {
+  my @messages = $d.messages.map: |*.&nested;
+  my @parts =
+    $d.enums.map({ self!enum: $_ }).join,
+    @messages.map({ "class { self.local-name: $_ } \{...}\n" }).join,
+    # Values are also names in a module, so each of these has its own block.
+    @messages.map( |*.enums ).map({ "\{ { self!enum( $_, :nested ).chomp } }\n" }).join,
+    |@messages.map({ self!class: $d, $_ }),
+    |$d.services.map({ self!role: $d, $_ });
+  @parts.grep( *.chars ).join: "\n"
+}
+
+method !enum($enum, :$nested) {
+  my $values = $enum.values.map({ ":{ type-name .key }({ .value })" }).join: ', ';
+  my $export = $nested ?? '' !! ' is export';
+  "our enum { self.local-name: $enum }$export ($values);\n"
+}
+
+method !class($d, $message) {
+  my $name = self.local-name: $message;
+  my $export = $name.contains('::') ?? '' !! ' is export';
+  my @lines = $message.fields.map: { "  { self!attribute: $d, $message, $_ }\n" };
+  "class $name does Protobuf::Object$export \{\n{ @lines.join }}\n"
+}
+
+method !attribute($d, $message, $field) {
+  CATCH { default { die "{ $message.full-name }.{ $field.name }: { .message }" } }
+  my $name = attribute-name $field.name;
+  my $type = self!type: $d, $field.type;
+
+  my @options = $field.number;
+  @options.push: ':optional' if $field.optional;
+  @options.push: ":oneof<$_>" with $field.oneof;
+  @options.push: ':!packed' if $field.packed === False;
+  my $is-field = "is field({ @options.join: ', ' })";
+
+  return "has $type \%.{ $name }\{{ self!type: $d, $field.key-type }\} $is-field;" if $field.is-map;
+  return "has $type \@.$name $is-field;" if $field.repeated;
+  $is-field ~= " = $_" with self!default: $d, $field;
+  "has $type \$.$name is rw $is-field;"
+}
+
+method !type($d, $type) {
+  return %scalars{ $type }.key if %scalars{ $type }:exists;
+  die "the type $type is not defined; these imports were not found: { $d.missing.join: ', ' }"
+    if $type ~~ Str && $d.missing;
+  die "the type $type is not defined" if $type ~~ Str;
+  %!home{ $type.full-name } === $d ?? self.local-name: $type !! self.full-name: $type
+}
+
+method !default($d, $field) {
+  return Nil if $field.optional or $field.oneof or $field.type ~~ Protobuf::Message;
+  return %scalars{ $field.type }.value if $field.type ~~ Str;
+  my @values := $field.type.values;
+  my $first = @values.first( *.value == 0 ) // @values.head;
+  "{ self!type: $d, $field.type }::{ type-name $first.key }"
+}
+
+# A service is a role, for a class that sends or answers the requests.
+method !role($d, $service) {
+  my @methods = $service.endpoints.map: {
+    my $takes = .takes-stream ?? 'Supply $requests' !! self!type( $d, .request ) ~ ' $request';
+    my $returns = .returns-stream ?? 'Supply' !! self!type( $d, .response );
+    "  method { .name }($takes --> $returns) \{...}\n"
+  };
+  "role { self.service-name: $service } is export \{\n{ @methods.join }}\n"
+}

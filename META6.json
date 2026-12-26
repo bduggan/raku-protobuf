@@ -13,6 +13,9 @@
     "Protobuf::Actions": "lib/Protobuf/Actions.rakumod",
     "Protobuf::Model": "lib/Protobuf/Model.rakumod",
     "Protobuf::Codec": "lib/Protobuf/Codec.rakumod",
+    "Protobuf::Generator": "lib/Protobuf/Generator.rakumod",
+    "Protobuf::Object": "lib/Protobuf/Object.rakumod",
+    "Protobuf::Types": "lib/Protobuf/Types.rakumod",
     "Protobuf::Reader": "lib/Protobuf/Reader.rakumod",
     "Protobuf::Writer": "lib/Protobuf/Writer.rakumod"
   },
