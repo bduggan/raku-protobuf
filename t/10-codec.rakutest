@@ -1,0 +1,117 @@
+use Test;
+use Protobuf;
+
+my $p = parse-proto q:to/PROTO/;
+syntax = "proto3";
+package music.v1;
+
+enum Format { UNKNOWN = 0; VINYL = 1; LP = 1; LOST = -1; }
+
+message Track {
+  string name = 2;
+  int32 seconds = 1;
+}
+
+message Album {
+  int32 id = 1;
+  string title = 2;
+  Track single = 3;
+  repeated Track tracks = 4;
+  repeated string tags = 5;
+  repeated int32 ratings = 6;
+  repeated int32 plays = 7 [packed = false];
+  optional int32 year = 8;
+  oneof cover { string url = 9; int32 color = 10; Track sample = 11; }
+  map<string, int32> charts = 12;
+  map<int32, Track> sides = 13;
+  Format format = 14;
+  repeated Format formats = 15;
+  repeated float levels = 16;
+  Album original = 17;
+  map<bool, string> flags = 18;
+}
+
+message Numbers {
+  int32 a = 1; int64 b = 2; uint32 c = 3; uint64 d = 4; sint32 e = 5; sint64 f = 6;
+  bool g = 7; fixed32 h = 8; sfixed32 i = 9; float j = 10; fixed64 k = 11; sfixed64 l = 12;
+  double m = 13; string n = 14; bytes o = 15;
+}
+
+message Later { int32 id = 1; int32 extra = 100; string more = 101; double other = 102; }
+message Broken { google.protobuf.Any any = 1; }
+PROTO
+
+sub hex($bytes) { $bytes».fmt('%02x').join: ' ' }
+sub album(*%values) { hex $p.encode: 'Album', %values }
+sub unhex($text) { Blob.new: $text.words.map: { :16($_) } }
+sub read-album($text) { $p.decode: 'Album', unhex $text }
+
+# examples from https://protobuf.dev/programming-guides/encoding/
+is album(id => 150), '08 96 01', 'an int';
+is album(title => 'testing'), '12 07 74 65 73 74 69 6e 67', 'a string';
+is album(single => { seconds => 150 }), '1a 03 08 96 01', 'a nested message';
+is album(ratings => [3, 270, 86942]), '32 06 03 8e 02 9e a7 05', 'packed';
+
+is album(plays => [1, 2]), '38 01 38 02', 'not packed';
+is album(id => -2), '08 fe ff ff ff ff ff ff ff ff 01', 'negative';
+is album(id => 0, title => '', tracks => [], charts => {}, format => 'UNKNOWN'), '', 'defaults are left out';
+is album(year => 0), '40 00', 'optional is written if it is there';
+is album(url => ''), '4a 00', 'so is a oneof';
+is album(single => {}), '1a 00', 'and an empty message';
+is album(title => 'a', id => 1), '08 01 12 01 61', 'ordered by number';
+is album(charts => { uk => 1 }), '62 06 0a 02 75 6b 10 01', 'a map';
+is album(sides => { 20 => {}, 3 => {} }), '6a 04 08 03 12 00 6a 04 08 14 12 00', 'numeric keys are in order';
+is album(format => 'LP'), '70 01', 'enum name';
+is album(format => 7), '70 07', 'enum number';
+is hex($p.encode: 'Numbers', { j => -0e0 }), '55 00 00 00 80', 'negative zero is not the default';
+
+my %album =
+  id => 5, title => 'Zoë 🗺', single => { name => 'one', seconds => 61 },
+  tracks => [ { name => 'x', seconds => 0 }, { name => '', seconds => 2 } ],
+  tags => ['a', '', 'b'], ratings => [1, -1, 300], plays => [4, 0], year => 0,
+  sample => { name => 's', seconds => 1 },
+  charts => { uk => 1, us => 0 }, sides => { 1 => { name => 'A', seconds => 9 }, -2 => { name => 'B', seconds => 0 } },
+  format => 'VINYL', formats => ['UNKNOWN', 'LOST', 9], levels => [1.5e0, -2e0],
+  flags => { True => 'yes', False => 'no' };
+is-deeply $p.decode('Album', $p.encode: 'Album', %album), %album, 'all kinds of fields, there and back';
+
+my %empty = $p.decode: 'Album', Blob.new;
+is %empty.keys.sort, <charts flags format formats id levels plays ratings sides tags title tracks>, 'empty';
+is %empty<id title format>, (0, '', 'UNKNOWN'), 'defaults';
+
+for :a(-2³¹), :a(2³¹ - 1), :b(-2⁶³), :b(2⁶³ - 1), :c(2³² - 1), :d(2⁶⁴ - 1), :e(-2³¹), :e(2³¹ - 1),
+    :f(-2⁶³), :f(2⁶³ - 1), :g, :h(2³² - 1), :i(-2³¹), :j(-1.5e0), :j(Inf), :k(2⁶⁴ - 1), :l(-2⁶³),
+    :m(π), :m(-Inf), :n("a\0b"), :o(Blob.new: 0, 255) {
+  is-deeply $p.decode('Numbers', $p.encode: 'Numbers', %$_){ .key }, .value, "field $_.raku()"
+}
+ok $p.decode('Numbers', $p.encode: 'Numbers', { m => NaN })<m>.isNaN, 'NaN';
+
+is read-album('30 01 32 02 02 03 30 04')<ratings>, (1, 2, 3, 4), 'reads packed and not packed';
+is read-album('3a 02 05 06')<plays>, (5, 6), 'even if it says it is not';
+is read-album('08 01 08 02')<id>, 2, 'the last one wins';
+is-deeply read-album('1a 02 08 05 1a 03 12 01 61')<single>, { name => 'a', seconds => 5 }, 'messages are merged';
+my %last = read-album '4a 01 61 50 07';
+is %last<color>, 7, 'the last of a oneof';
+nok %last<url>:exists, 'replaces the others';
+is-deeply read-album('62 00')<charts>, { '' => 0 }, 'a map with an empty entry';
+is read-album('0a 01 61')<id>, 0, 'skip the wrong type';
+is $p.decode('Track', $p.encode: 'Later', { id => 3, extra => 1, more => 'x', other => 1 })<seconds>, 3,
+  'skip unknown fields';
+is $p.decode('music.v1.Track', [8, 7])<seconds>, 7, 'a full name, and a list of bytes';
+
+sub fails(&code, $message) { throws-like &code, Exception, "error: $message", message => /$message/ }
+fails { album nope => 1 }, 'Album has no field named nope';
+fails { album id => 2³¹ }, 'Album.id: ';
+fails { album id => 'five' }, 'but got Str ("five")';
+fails { album tracks => [ { seconds => 1.5 }, ] }, 'Album.tracks: Track.seconds: ';
+fails { album tags => 'a' }, 'Album.tags: expected a list, got "a"';
+fails { album single => 1 }, 'Album.single: expected a hash for Track, got 1';
+fails { album format => 'TAPE' }, 'Album.format: Format has no value named TAPE';
+fails { album url => 'a', color => 1 }, 'Album: only one of url, color can be set';
+fails { $p.encode: 'Nope', {} }, 'There is no message named Nope';
+fails { $p.encode: 'Broken', { any => 1 } }, 'Broken.any: the type google.protobuf.Any is not defined';
+fails { read-album '12 05 61' }, 'truncated: expected 5 more bytes, got 1';
+fails { read-album '08 80' }, 'truncated';
+fails { read-album '1a 02 08 80' }, 'Album.single: truncated';
+
+done-testing;

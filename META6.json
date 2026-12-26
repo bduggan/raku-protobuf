@@ -11,6 +11,8 @@
     "Protobuf": "lib/Protobuf.rakumod",
     "Protobuf::Grammar": "lib/Protobuf/Grammar.rakumod",
     "Protobuf::Actions": "lib/Protobuf/Actions.rakumod",
+    "Protobuf::Model": "lib/Protobuf/Model.rakumod",
+    "Protobuf::Codec": "lib/Protobuf/Codec.rakumod",
     "Protobuf::Reader": "lib/Protobuf/Reader.rakumod",
     "Protobuf::Writer": "lib/Protobuf/Writer.rakumod"
   },

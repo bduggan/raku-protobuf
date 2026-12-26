@@ -15,6 +15,8 @@ has $.decoder = UTF8.new;  # for text
 method varint {
   my ($n, $scale) = 0, 1;
   loop {
+    die 'truncated: a number continues past the end' if $!pos ≥ $!end;
+    die 'a varint is longer than ten bytes' if $scale ≥ 2⁷⁰;
     my $byte = $!bytes[$!pos++];
     $n += ($byte +& 127) × $scale;
     return $n if $byte < 128;
@@ -28,7 +30,11 @@ method varints {
   @n
 }
 
+#| Is there nothing left?
+method done { $!pos ≥ $!end }
+
 method take-bytes($n) {
+  die "truncated: expected $n more bytes, got { $!end - $!pos }" if $!pos + $n > $!end;
   my $start = $!pos;
   $!pos += $n;
   self.new: :$!bytes, :$!decoder, pos => $start, end => $!pos
@@ -49,10 +55,28 @@ method fields {
   }
 }
 
+#| The rest of the bytes
+method blob {
+  Blob.new: $!bytes ~~ Blob ?? $!bytes.subbuf($!pos, $!end - $!pos) !! $!bytes[$!pos ..^ $!end]
+}
+
+method fixed32  { self.take-bytes(4).blob.read-uint32: 0, LittleEndian }
+method fixed64  { self.take-bytes(8).blob.read-uint64: 0, LittleEndian }
+method sfixed32 { self.take-bytes(4).blob.read-int32: 0, LittleEndian }
+method sfixed64 { self.take-bytes(8).blob.read-int64: 0, LittleEndian }
+method float    { self.take-bytes(4).blob.read-num32: 0, LittleEndian }
+method double   { self.take-bytes(8).blob.read-num64: 0, LittleEndian }
+
 method text { $!decoder.decode: $!bytes[$!pos ..^ $!end].Array }
 
 #| The signed number in an sint32 or sint64
 our sub zigzag($n) { $n +& 1 ?? -($n + 1) div 2 !! $n div 2 }
+
+#| The signed number in an int32 or int64, which arrives as an unsigned varint
+our sub signed($n, $bits = 64) {
+  my $low = $n % 2 ** $bits;
+  $low < 2 ** ($bits - 1) ?? $low !! $low - 2 ** $bits
+}
 
 =begin pod
 
@@ -71,6 +95,7 @@ Protobuf::Reader - Read the protobuf wire format
       say $value      if $number == 2;                       # an int, bool or enum
       say $value.varints if $number == 3;                    # packed ints
       say Protobuf::Reader::zigzag $value if $number == 4;   # an sint
+      say $value.float if $number == 5;                      # a float
     }
 
 =head1 DESCRIPTION
@@ -115,9 +140,25 @@ The next number, or all of the rest.
 
 All of it as a string, using the C<decoder>.
 
+=head2 fixed32, fixed64, sfixed32, sfixed64
+
+The next number, from four or eight bytes.  The ones that start with C<s> are signed.
+
+=head2 float, double
+
+The next floating point number, from four or eight bytes.
+
+=head2 blob
+
+All of it as a C<Blob>.
+
 =head2 take-bytes
 
 A reader for this many of the next bytes.
+
+=head2 done
+
+True when there is nothing left to read.
 
 =head1 FUNCTIONS
 
@@ -133,5 +174,9 @@ Some protobufs send signed ints by zigzagging back and forth like this:
     say Protobuf::Reader::zigzag 3;   # -2
 
 Also some formats do this for other fields, like the C<uint32> geometry of vector tiles.
+
+=head2 Protobuf::Reader::signed
+
+The signed number in an C<int64>, or in an C<int32> with C<signed($n, 32)>.
 
 =end pod

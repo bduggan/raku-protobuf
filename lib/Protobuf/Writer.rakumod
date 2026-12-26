@@ -52,6 +52,13 @@ method tag(FieldNumber $number, $wire) {
   self.varint: $number +< 3 +| $wire
 }
 
+#| Bytes, with their length in front
+method prefixed(Blob $bytes) {
+  self.varint: $bytes.elems;
+  $!bytes.append: $bytes;
+  self
+}
+
 multi method field($number, Int $n) {
   self.tag($number, VARINT).varint: $n
 }
@@ -61,9 +68,7 @@ multi method field($number, Str $text) {
 }
 
 multi method field($number, Blob $bytes) {
-  self.tag($number, LEN).varint: $bytes.elems;
-  $!bytes.append: $bytes;
-  self
+  self.tag($number, LEN).prefixed: $bytes
 }
 
 multi method field($number, ::?CLASS $message) {
@@ -127,6 +132,10 @@ The start of a field: its number and one of these wire types.
 =head2 varint, varints
 
 One number, or several.  Negative numbers take ten bytes.
+
+=head2 prefixed
+
+A C<Blob>, with its length in front.
 
 =head2 fixed32, fixed64
 

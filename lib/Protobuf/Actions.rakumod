@@ -1,44 +1,5 @@
-class Protobuf::Service {
-  has $.name;
-  has @.endpoints;
-}
-class Protobuf::Endpoint {
-  has $.name;
-  # each is a message, or a name if it is not defined here
-  has $.request is rw;
-  has $.response is rw;
-}
-class Protobuf::Enum {
-  has $.name;
-  has $.full-name is rw;  # with the package and any outer messages
-  has @.values;  # name => number, in order; numbers can repeat
-  method Str { $!name }
-}
-class Protobuf::Message {
-  has $.name;
-  has $.full-name is rw;
-  has @.fields;    # includes those in maps and oneofs
-  has @.messages;  # nested
-  has @.enums;
-  method Str { $!name }
-}
-class Protobuf::Field {
-  has $.name;
-  has $.number;
-  # A message, an enum or a string: the name of a scalar, or of a type not defined here.
-  # For a map, this is the type of the values.
-  has $.type is rw;
-  has $.key-type;  # only for maps
-  has $.oneof;     # name of the oneof it is in
-  has %.options;   # as written, e.g. json_name => '"id"'
-  has Bool $.repeated = False;
-  has Bool $.optional = False;
-
-  method is-map { $!key-type.defined }
-
-  #| Undefined unless the option is there
-  method packed { %!options<packed>:exists ?? %!options<packed> eq 'true' !! Bool }
-}
+use Protobuf::Model;
+use Protobuf::Codec;
 
 class Protobuf::Definition {
   has $.package;
@@ -69,6 +30,18 @@ class Protobuf::Definition {
       .response = self.find-type( .response, $!package ) // .response;
     }
   }
+
+  method !message($name) {
+    my $type = self.find-type: $name;
+    return $type if $type ~~ Protobuf::Message:D;
+    die "There is no message named $name";
+  }
+
+  #| Turn a hash into bytes
+  method encode($name, %values) { Protobuf::Codec.encode: self!message($name), %values }
+
+  #| Turn bytes into a hash
+  method decode($name, $bytes) { Protobuf::Codec.decode: self!message($name), $bytes }
 
   #| Look for a name in a scope like "package.Outer.Inner", then in the ones around it
   method find-type($name, $scope = $!package) {
