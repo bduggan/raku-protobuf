@@ -2,31 +2,32 @@ class Protobuf::Service {
   has $.name;
   has @.endpoints;
 }
-class Protobuf::Definition {
-  has $.package;
-  has @.services;
-  has @.messages;
-  has @.enums;
-}
 class Protobuf::Endpoint {
   has $.name;
+  # each is a message, or a name if it is not defined here
   has $.request is rw;
   has $.response is rw;
 }
 class Protobuf::Enum {
   has $.name;
+  has $.full-name is rw;  # with the package and any outer messages
   has @.values;  # name => number, in order; numbers can repeat
+  method Str { $!name }
 }
 class Protobuf::Message {
   has $.name;
+  has $.full-name is rw;
   has @.fields;    # includes those in maps and oneofs
   has @.messages;  # nested
   has @.enums;
+  method Str { $!name }
 }
 class Protobuf::Field {
   has $.name;
   has $.number;
-  has $.type;      # for a map, the type of the values
+  # A message, an enum or a string: the name of a scalar, or of a type not defined here.
+  # For a map, this is the type of the values.
+  has $.type is rw;
   has $.key-type;  # only for maps
   has $.oneof;     # name of the oneof it is in
   has %.options;   # as written, e.g. json_name => '"id"'
@@ -39,18 +40,51 @@ class Protobuf::Field {
   method packed { %!options<packed>:exists ?? %!options<packed> eq 'true' !! Bool }
 }
 
+class Protobuf::Definition {
+  has $.package;
+  has @.services;
+  has @.messages;
+  has @.enums;
+  has %.types;  # all messages and enums, by full name
+
+  submethod TWEAK {
+    self!add-type: $_, $!package for flat @!messages, @!enums;
+    self!link-types;
+  }
+
+  method !add-type($type, $scope) {
+    $type.full-name = ($scope, $type.name).grep( *.defined ).join: '.';
+    %!types{ $type.full-name } = $type;
+    return unless $type ~~ Protobuf::Message;
+    self!add-type: $_, $type.full-name for flat $type.messages, $type.enums;
+  }
+
+  # Types can be used before they are defined, so this waits for all of them.
+  method !link-types {
+    for %!types.values.grep( Protobuf::Message ) -> $message {
+      .type = self.find-type( .type, $message.full-name ) // .type for $message.fields;
+    }
+    for @!services.map: |*.endpoints {
+      .request = self.find-type( .request, $!package ) // .request;
+      .response = self.find-type( .response, $!package ) // .response;
+    }
+  }
+
+  #| Look for a name in a scope like "package.Outer.Inner", then in the ones around it
+  method find-type($name, $scope = $!package) {
+    return %!types{ $name.substr: 1 } if $name.starts-with: '.';
+    my @scope = .split: '.' with $scope;
+    my @names = (@scope.elems ... 0).map: { ( |@scope.head($_), $name ).join: '.' };
+    %!types{ @names }.first: *.defined
+  }
+}
+
 class Protobuf::Actions {
 
   method TOP($/) {
     my @things := $<proto>.made.List;
     my @services = @things.grep( * ~~ Protobuf::Service );
     my @messages = @things.grep( * ~~ Protobuf::Message );
-    for @services -> $s {
-      for $s.endpoints -> $e {
-        $e.request = %*messages{ $e.request.name };
-        $e.response = %*messages{ $e.response.name };
-      }
-    }
     my @enums = @things.grep( * ~~ Protobuf::Enum );
     my $package = $<proto><package>.head.made;
     $/.make: Protobuf::Definition.new: :$package, :@services, :@messages, :@enums;
@@ -69,10 +103,7 @@ class Protobuf::Actions {
   }
 
   method message($/) {
-    my $name = ~$<messageName>;
-    my $msg = Protobuf::Message.new: :$name, |$<messageBody>.made;
-    %*messages{ $name } = $msg;
-    $/.make: $msg;
+    $/.make: Protobuf::Message.new: name => ~$<messageName>, |$<messageBody>.made;
   }
 
   method messageBody($/) {
@@ -90,9 +121,8 @@ class Protobuf::Actions {
   }
 
   sub make-field($/, |args) {
-    my $type = ~$<type>;
     Protobuf::Field.new:
-      type => %*messages{ $type } // $type,
+      type => ~$<type>,
       number => $<fieldNumber><intLit>.made,
       options => $<fieldOptions>.made // %(),
       |args;
@@ -131,6 +161,6 @@ class Protobuf::Actions {
   }
 
   method messageType($/) {
-    $/.make: Protobuf::Message.new: name => ~$<messageName>
+    $/.make: ~$/
   }
 }

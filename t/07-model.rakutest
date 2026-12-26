@@ -3,54 +3,54 @@ use Protobuf;
 
 my $p = parse-proto q:to/PROTO/;
 syntax = "proto3";
-package shop.v1;
+package music.v1;
 
-enum Size {
+enum Format {
   UNKNOWN = 0;
-  SMALL = 1;
+  VINYL = 1;
   BELOW = -1;
 }
 
-message Order {
-  message Item {
-    enum Kind { BOOK = 0; }
+message Album {
+  message Track {
+    enum Kind { SONG = 0; }
     Kind kind = 1;
   }
   string id = 1;
-  oneof payment {
-    string card = 0x10;
-    int32 cash = 010;
+  oneof cover {
+    string url = 0x10;
+    int32 color = 010;
   }
-  map<string, Item> items = 4;
-  optional int32 discount = 5;
-  repeated int32 codes = 6 [deprecated = true, packed = false];
-  repeated int32 more = 7;
-  Size size = 8;
+  map<string, Track> tracks = 4;
+  optional int32 year = 5;
+  repeated int32 ratings = 6 [deprecated = true, packed = false];
+  repeated int32 plays = 7;
+  Format format = 8;
 }
 
 message Empty { }
 PROTO
 
-is $p.package, 'shop.v1', 'package';
-is $p.messages».name, <Order Empty>, 'only top level messages';
-is-deeply $p.enums.head.values, [UNKNOWN => 0, SMALL => 1, BELOW => -1], 'enum values';
+is $p.package, 'music.v1', 'package';
+is $p.messages».name, <Album Empty>, 'only top level messages';
+is-deeply $p.enums.head.values, [UNKNOWN => 0, VINYL => 1, BELOW => -1], 'enum values';
 
-my $order = $p.messages.head;
-is $order.fields».name, <id card cash items discount codes more size>, 'fields, in order';
-is $order.fields».number, (1, 16, 8, 4, 5, 6, 7, 8), 'numbers, also hex and octal';
-is $order.messages.head.name, 'Item', 'nested message';
-is $order.messages.head.enums.head.values, (BOOK => 0), 'enum nested in that';
+my $album = $p.messages.head;
+is $album.fields».name, <id url color tracks year ratings plays format>, 'fields, in order';
+is $album.fields».number, (1, 16, 8, 4, 5, 6, 7, 8), 'numbers, also hex and octal';
+is $album.messages.head.name, 'Track', 'nested message';
+is $album.messages.head.enums.head.values, (SONG => 0), 'enum nested in that';
 
-my %field = $order.fields.map: { .name => $_ };
-is-deeply $order.fields.grep(*.oneof.defined).map({ .name => .oneof }).List,
-  (card => 'payment', cash => 'payment'), 'oneof';
-is $order.fields.grep(*.is-map)».name, 'items', 'one map';
-is %field<items>.key-type, 'string', 'map keys';
-is %field<items>.type.name, 'Item', 'map values';
-is $order.fields.grep(*.optional)».name, 'discount', 'optional';
-is $order.fields.grep(*.repeated)».name, <codes more>, 'repeated';
-is-deeply %field<codes>.packed, False, 'not packed';
-nok %field<more>.packed.defined, 'packed is unknown without the option';
+my %field = $album.fields.map: { .name => $_ };
+is-deeply $album.fields.grep(*.oneof.defined).map({ .name => .oneof }).List,
+  (url => 'cover', color => 'cover'), 'oneof';
+is $album.fields.grep(*.is-map)».name, 'tracks', 'one map';
+is %field<tracks>.key-type, 'string', 'map keys';
+is %field<tracks>.type.name, 'Track', 'map values';
+is $album.fields.grep(*.optional)».name, 'year', 'optional';
+is $album.fields.grep(*.repeated)».name, <ratings plays>, 'repeated';
+is-deeply %field<ratings>.packed, False, 'not packed';
+nok %field<plays>.packed.defined, 'packed is unknown without the option';
 is $p.messages.tail.fields.elems, 0, 'no fields';
 
 done-testing;

@@ -306,7 +306,6 @@ rule topLevelDef {
 }
 
 rule TOP {
-  :my %*messages;
   [ \s | <.comment> ]*
   <proto>
 }
