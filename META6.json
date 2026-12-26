@@ -11,7 +11,8 @@
     "Protobuf": "lib/Protobuf.rakumod",
     "Protobuf::Grammar": "lib/Protobuf/Grammar.rakumod",
     "Protobuf::Actions": "lib/Protobuf/Actions.rakumod",
-    "Protobuf::Reader": "lib/Protobuf/Reader.rakumod"
+    "Protobuf::Reader": "lib/Protobuf/Reader.rakumod",
+    "Protobuf::Writer": "lib/Protobuf/Writer.rakumod"
   },
   "repo-type": "git",
   "source-url": "git@github.com/bduggan/raku-protobuf.git",
