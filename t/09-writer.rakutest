@@ -32,8 +32,13 @@ my ($text, $number) = Protobuf::Reader.new(
 is $text[1].text, 'Київ 🗺', 'read back text';
 is $number, (2²⁹ - 1, 7), 'read back the largest field number';
 
-dies-ok { writer.varint: 2⁶⁴ }, 'too large for a varint';
-dies-ok { writer.fixed32: 2³² }, 'too large for a fixed32';
-dies-ok { writer.field: 0, 1 }, 'no field zero';
+throws-like { writer.varint: 2⁶⁴ }, X::TypeCheck::Binding::Parameter, 'too large for a varint',
+  message => /Integer64/;
+throws-like { writer.fixed32: 2³² }, X::TypeCheck::Binding::Parameter, 'too large for a fixed32',
+  message => /Integer32/;
+throws-like { writer.field: 0, 1 }, X::TypeCheck::Binding::Parameter, 'no field zero',
+  message => /FieldNumber/;
+throws-like { writer.field: 3, 1.5 }, Exception, 'a value that needs a tag',
+  message => /'field 3: cannot write 1.5'/;
 
 done-testing;

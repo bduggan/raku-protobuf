@@ -4,11 +4,15 @@ unit class Protobuf::Writer;
 #| Wire types, with the names used in the protobuf docs
 our enum Wire (:VARINT(0), :I64(1), :LEN(2), :I32(5));
 
+# signed or unsigned
+my subset Integer32 of Int where -2³¹ ≤ * < 2³²;
+my subset Integer64 of Int where -2⁶³ ≤ * < 2⁶⁴;
+my subset FieldNumber of Int where 1 ≤ * < 2²⁹;
+
 has $.bytes = buf8.new;
 
 #| Negative numbers are sent as 64 bits, so they take ten bytes
-method varint($n) {
-  die "$n does not fit in 64 bits" unless -2⁶³ ≤ $n < 2⁶⁴;
+method varint(Integer64 $n) {
   my $rest = $n < 0 ?? $n + 2⁶⁴ !! +$n;
   while $rest > 127 {
     $!bytes.push: $rest +& 127 +| 128;
@@ -23,14 +27,12 @@ method varints(*@n) {
   self
 }
 
-method fixed32($n) {
-  die "$n does not fit in 32 bits" unless -2³¹ ≤ $n < 2³²;
+method fixed32(Integer32 $n) {
   $!bytes.write-uint32: $!bytes.elems, $n % 2³², LittleEndian;
   self
 }
 
-method fixed64($n) {
-  die "$n does not fit in 64 bits" unless -2⁶³ ≤ $n < 2⁶⁴;
+method fixed64(Integer64 $n) {
   $!bytes.write-uint64: $!bytes.elems, $n % 2⁶⁴, LittleEndian;
   self
 }
@@ -46,12 +48,9 @@ method double($n) {
 }
 
 #| The start of a field
-method tag($number, $wire) {
-  die "$number is not a valid field number" unless 1 ≤ $number < 2²⁹;
+method tag(FieldNumber $number, $wire) {
   self.varint: $number +< 3 +| $wire
 }
-
-proto method field($number, $) {*}
 
 multi method field($number, Int $n) {
   self.tag($number, VARINT).varint: $n
@@ -69,6 +68,10 @@ multi method field($number, Blob $bytes) {
 
 multi method field($number, ::?CLASS $message) {
   self.field: $number, $message.bytes
+}
+
+multi method field($number, $value) {
+  die "field $number: cannot write $value.raku(); use an Int, Str, Blob or writer, or see tag"
 }
 
 #| The number to send for an sint32 or sint64
