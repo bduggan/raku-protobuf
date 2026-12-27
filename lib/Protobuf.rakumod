@@ -8,102 +8,61 @@ Protobuf - Tools for working with Google Protocol Buffers
 
 =head1 SYNOPSIS
 
-Given a a proto file like this
+    use Protobuf::Parser;
+    use Protobuf::Generator;
 
-  =begin code :lang<proto>
-  syntax = "proto3";
-  package music;
-  ...
-  =end code
+    my $str = q:to/PROTO/;
+      syntax = "proto3";
+      package music;
+      message Album {
+        string name = 1;
+        repeated Track tracks = 2;
 
-Parse it, like this:
+      }
+      message Track {
+        string name = 1;
+      }
+      PROTO
 
-  use Protobuf::Parser;
-  my $spec = parse-proto 'music.proto';
-  say $spec.dump;
+    my $p = Protobuf::Parser.new;
+    my $def = $p.parse-proto: $str;
 
-Generate a client, like this:
+    my $g = Protobuf::Generator.new(definition => $def);
+    $g.write: dir => 'protolib', :replace;
+    # generates
+    #   protolib
+    #     └── Proto
+    #         └── Music.rakumod
 
-  use Protobuf::Generator;
-  my $gen = Protobuf::Generator.new;
-  $gen.read-proto: 'music.proto';
-  $gen.write(dir => 'lib', prefix => "Proto");
-  # writes to lib/Proto/Music.rakumod
+    my $code = q:to/RAKU/;
+    use lib 'protolib';
+    use Proto::Music;
 
-Then use that client like this, to do a roundtrip read and write:
+    my $album = Album.new:
+      name => "White Album",
+      tracks => [
+        Track.new( name => "Back in the USSR" ),
+        Track.new( name => "Dear Prudence" )
+      ];
 
-  use Proto::Music;
+    my $bootleg = $album.decode(  $album.encode );
+    say $bootleg.tracks[1].name;
+    RAKU
 
-  my $album = Album.new: tracks => [ { name => 'one' ... 
-  my $bytes = $album.encode;
-  my $copy = Album.decode: $bytes;
-  say $copy.tracks[0].name;   # one
+    $code.EVAL;
+    # Dear Prudence
 
 =head1 DESCRIPTION
 
-This takes proto3 files and generates Raku classes which can then read and write protobuf messages.
-
-There are also tools here for decoding protos without .proto specs.
-
-Here is a more complete example:
-
-=begin code :lang<proto>
-syntax = "proto3";
-package music;
-
-enum Format {
-  UNKNOWN = 0;
-  VINYL = 1;
-  CASSETTE = 2;
-}
-
-message Track {
-  string name = 1;
-  int32 seconds = 2;
-}
-
-message Album {
-  string title = 1;
-  Format format = 2;
-  repeated Track tracks = 3;
-  map<string, int32> charts = 4;
-  optional int32 year = 5;
-}
-
-message Search {
-  string text = 1;
-}
-
-service Library {
-  rpc Find (Search) returns (Album);
-}
-=end code
-
-Then use protoc-raku to generate class files:
-
-    $ protoc-raku generate eg/music.proto
-    lib/Proto/Music.rakumod
-
-Then use it like so:
-
-=begin code :lang<raku>
-use Proto::Music;
-
-my $album = Album.new:
-  title  => 'Blue',
-  format => VINYL,
-  tracks => [ Track.new(name => 'one', seconds => 61), Track.new(name => 'two') ],
-  charts => { uk => 3 };
-
-my $bytes = $album.encode;
-
-my $copy = Album.decode: $bytes;
-say $copy.tracks[0].name;   # one
-=end code
+This is a collection of classes and modules for using Google Protocol Buffers, aka
+protobufs.  protobufs are a serialization format as well as a way to describe a typed
+class hierarchy which is then used for serialization and deserialization.  Typically,
+the class hierarchy is used to generate code in a variety of languages which can then
+exhcnaged data through this serialization format.
 
 =head1 GENERATED CLASSES
 
-This is what C<lib/Proto/Music.rakumod> looks like:
+The classes that are generated look like this:
 
 =begin code :lang<raku>
 our enum Format is export (:UNKNOWN(0), :VINYL(1), :CASSETTE(2));
@@ -117,19 +76,30 @@ class Album does Protobuf::Object is export {
 }
 =end code
 
+with types like `Str` and `Int32`, and the trait `is field` to describe
+the protobuf index.  The protobuf serialization format is intended to be
+backwards compatbile, so new fields do not break deserialization of messages
+that do not have those new fields.
+
 =head1 GENERATING
 
-    protoc-raku generate [--output=lib] [--namespace=Proto] [--path=directory] files
+The `protoc-raku` command can be used to generate Raku classes from proto files.
+
+    protoc-raku generate [--output=lib] [--namespace=Proto] [--path=directory] [--replace] files
 
 =head1 OTHER MODULES
 
-=item C<Protobuf::Reader> and C<Protobuf::Writer> -- the wire format, for when there is no C<.proto> file
+For further fascinating reading, here are the other classes.  Note that for lightweight
+serialization and deserialization (e.g. for things like mapbox vector tiles) you can just
+use the reader and writer classes directly for speed and convenience.
 
-=item C<Protobuf::Object> -- the role for messages, and C<is field>
+=item C<Protobuf::Reader> and C<Protobuf::Writer> -- the wire format, look ma, no C<.proto> file
 
-=item C<Protobuf::Generator> -- writes the classes
+=item C<Protobuf::Object> -- meta object description including the C<is field> trait
 
-=item C<Protobuf::Parser> -- for parsing, provides C<parse-proto>
+=item C<Protobuf::Generator> -- code generator
+
+=item C<Protobuf::Parser> -- for parsing, which makes use of the fun...
 
 =item C<Protobuf::Grammar> and C<Protobuf::Actions> -- used by the parser
 
@@ -148,5 +118,7 @@ L<https://protobuf.dev/programming-guides/encoding/>
 =head1 AUTHOR
 
 Brian Duggan (bduggan _at_ matatu.org)
+
+with some help and constructive feedback from Opus 5.6
 
 =end pod

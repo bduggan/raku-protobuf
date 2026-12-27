@@ -3,30 +3,34 @@
   "authors": [
     "Brian Duggan"
   ],
-  "description": "Utilities for managing protobufs",
-  "name": "Protobuf",
+  "build-depends": [
+  ],
+  "depends": [
+    "Grammar::PrettyErrors"
+  ],
+  "description": "Tools for working with Google Protocol Buffers",
   "license": "MIT",
+  "name": "Protobuf",
   "perl": "6.*",
   "provides": {
     "Protobuf": "lib/Protobuf.rakumod",
-    "Protobuf::Parser": "lib/Protobuf/Parser.rakumod",
-    "Protobuf::Grammar": "lib/Protobuf/Grammar.rakumod",
     "Protobuf::Actions": "lib/Protobuf/Actions.rakumod",
-    "Protobuf::Model": "lib/Protobuf/Model.rakumod",
     "Protobuf::Codec": "lib/Protobuf/Codec.rakumod",
     "Protobuf::Generator": "lib/Protobuf/Generator.rakumod",
+    "Protobuf::Grammar": "lib/Protobuf/Grammar.rakumod",
+    "Protobuf::Model": "lib/Protobuf/Model.rakumod",
     "Protobuf::Object": "lib/Protobuf/Object.rakumod",
-    "Protobuf::Types": "lib/Protobuf/Types.rakumod",
+    "Protobuf::Parser": "lib/Protobuf/Parser.rakumod",
     "Protobuf::Reader": "lib/Protobuf/Reader.rakumod",
+    "Protobuf::Types": "lib/Protobuf/Types.rakumod",
     "Protobuf::Writer": "lib/Protobuf/Writer.rakumod"
   },
   "repo-type": "git",
-  "source-url": "git@github.com/bduggan/raku-protobuf.git",
+  "resources": [
+  ],
+  "source-url": "",
   "tags": [
     "protobuf"
-  ],
-  "depends" : [
-    "Grammar::PrettyErrors"
   ],
   "test-depends": [
     "Test"

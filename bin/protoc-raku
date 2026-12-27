@@ -11,18 +11,20 @@ multi MAIN('generate',
   :$output = 'lib',       #= the directory for the modules
   :$namespace = 'Proto',  #= the first part of their names
   :@path,                 #= directories with imported files; the default is where the .proto file is
+  Bool :$replace,         #= overwrite existing files
 ) {
   for @protos {
     my $gen = Protobuf::Generator.new;
     $gen.read-proto: .IO, |(:@path if @path);
-    .say for $gen.write( dir => $output, prefix => $namespace )».relative;
+    .say for $gen.write( dir => $output, prefix => $namespace, :$replace )».relative;
   }
 }
 
 # This is last, since the first one that matches is used.
 #| List the services in proto files, or in standard input
 multi MAIN(*@files) {
-  describe $_ for @files ?? @files.map({ parse-proto .IO }) !! parse-proto $*IN.slurp;
+  my $parser = Protobuf::Parser.new;
+  describe $parser.parse-proto: $_ for @files».IO || $*IN.slurp;
 }
 
 sub describe($p) {

@@ -4,24 +4,23 @@ unit class Protobuf::Generator;
 use Protobuf::Model;
 use Protobuf::Parser;
 
-has $.definition is built(False);
+has $.definition;
 has $.prefix = 'Proto';  # the first part of the module names
 
 # full name => the Protobuf::Definition that has it
 has %!home;
 
+submethod TWEAK { self!find-homes with $!definition }
+
 #| Takes a file, the name of a file, or the text of a proto; and a path for imports
 method read-proto($proto, |options) {
-  $!definition = parse-proto $proto, |options;
-  %!home = ();
-  for self.definitions -> $d {
-    my @types = |$d.messages, |$d.enums;
-    while @types.shift -> $type {
-      %!home{ $type.full-name } = $d;
-      @types.append: |$type.messages, |$type.enums if $type ~~ Protobuf::Message;
-    }
-  }
+  $!definition = Protobuf::Parser.new.parse-proto: $proto, |options;
+  self!find-homes;
   self
+}
+
+method !find-homes {
+  %!home = self.definitions.map: { |( ( |.all-messages, |.all-enums )».full-name X=> $_ ) }
 }
 
 # How each scalar looks in Raku, and its default
@@ -54,13 +53,8 @@ sub attribute-name($name) {
 
 #| The definition and everything it imports, with imports first
 method definitions {
-  my @all;
-  sub visit($d) {
-    visit $_ for $d.imports;
-    @all.push: $d unless $d === any @all;
-  }
-  visit $!definition // die 'Nothing to generate yet: use read-proto first';
-  @all
+  sub with-imports($d) { |$d.imports.map( |*.&with-imports ), $d }
+  with-imports( $!definition // die 'Nothing to generate yet, no definitions' ).unique.List
 }
 
 #| common/track_list.proto is Proto::Common::TrackList.  Without a file, use the package.
@@ -101,30 +95,26 @@ method module($d = $!definition) {
 }
 
 #| Write a module for each of the definitions, and return the files
-method write(:$dir = 'lib', :$prefix) {
+method write(:$dir = 'lib', :$prefix, Bool :$replace) {
   $!prefix = $_ with $prefix;
   my %sources = self.definitions.map: { self.module-name( $_ ) => self.module: $_ };
   my %files = %sources.keys.map: { $_ => $dir.IO.add: .subst( '::', '/', :g ) ~ '.rakumod' };
-  for %files.values.grep: { .e && !.slurp.starts-with: '# Generated from ' } {
-    die "$_ was not generated, so it will not be replaced"
-  }
   %files.sort.map: -> (:key($module), :value($file)) {
     $file.parent.mkdir;
+    fail "$file exists, pass replace => true to overwrite" if !$replace && $file.IO.e;
     $file.spurt: %sources{ $module };
     $file
   }
 }
 
-sub nested($message) { $message, |$message.messages.map: |*.&nested }
-
 method !used-types($d) {
-  my @fields = $d.messages.map( |*.&nested ).map: |*.fields;
+  my @fields = $d.all-messages.map: |*.fields;
   my @endpoints = $d.services.map: |*.endpoints;
   ( |@fields».type, |@endpoints.map: { |( .request, .response ) } ).grep: * !~~ Str
 }
 
 method !body($d) {
-  my @messages = $d.messages.map: |*.&nested;
+  my @messages = $d.all-messages;
   my @parts =
     $d.enums.map({ self!enum: $_ }).join,
     @messages.map({ "class { self.local-name: $_ } \{...}\n" }).join,
@@ -153,10 +143,10 @@ method !attribute($d, $message, $field) {
   my $name = attribute-name $field.name;
   my $type = self!type: $d, $field.type;
 
-  my @options = $field.number;
-  @options.push: ':optional' if $field.optional;
-  @options.push: ":oneof<$_>" with $field.oneof;
-  @options.push: ':!packed' if $field.packed === False;
+  my @options = $field.number,
+    ( ':optional' if $field.optional ),
+    ( ":oneof<$_>" with $field.oneof ),
+    ( ':!packed' if $field.packed === False );
   my $is-field = "is field({ @options.join: ', ' })";
 
   return "has $type \%.{ $name }\{{ self!type: $d, $field.key-type }\} $is-field;" if $field.is-map;
@@ -190,3 +180,16 @@ method !role($d, $service) {
   };
   "role { self.service-name: $service } is export \{\n{ @methods.join }}\n"
 }
+
+=begin pod
+
+=head1 NAME
+
+Protobuf::Generator -- generate protobufs
+
+=head1 TODO
+
+more docs
+
+=end pod
+

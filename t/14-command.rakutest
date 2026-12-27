@@ -19,6 +19,8 @@ LEAVE { run 'rm', '-r', ~$_ with $dir }
 indir $dir, {
   is command( 'generate', $proto )<out>, 'lib/Proto/Music.rakumod', 'generate says what it writes';
   ok 'lib/Proto/Music.rakumod'.IO.e, 'by default to lib and Proto';
+  nok command( 'generate', $proto )<ok>, 'existing modules are kept';
+  ok command( 'generate', $proto, '--replace' )<ok>, 'unless there is a replace flag';
 
   command 'generate', $proto, '--output=src', '--namespace=My::Messages';
   like 'src/My/Messages/Music.rakumod'.IO.slurp, /'unit module My::Messages::Music;'/, 'or somewhere else';

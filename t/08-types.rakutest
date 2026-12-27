@@ -1,7 +1,8 @@
 use Test;
 use Protobuf::Parser;
 
-my $p = parse-proto q:to/PROTO/;
+my $parser = Protobuf::Parser.new;
+my $p = $parser.parse-proto: q:to/PROTO/;
 syntax = "proto3";
 package music.v1;
 
@@ -63,7 +64,7 @@ is $find.request.full-name, 'music.v1.Playlist', 'request';
 is $find.response.full-name, 'music.v1.Album.Track', 'response';
 is $ping.request, 'google.protobuf.Empty', 'request from elsewhere';
 
-my $q = parse-proto 'syntax = "proto3"; message A { B b = 1; } message B { A a = 1; }';
+my $q = $parser.parse-proto: 'syntax = "proto3"; message A { B b = 1; } message B { A a = 1; }';
 is $q.messages.head.fields.head.type.fields.head.type.full-name, 'A', 'no package, and a cycle';
 
 done-testing;

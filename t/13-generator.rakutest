@@ -1,5 +1,6 @@
 use Test;
 use Protobuf::Generator;
+use Protobuf::Parser;
 
 my $root = $?FILE.IO.parent.parent;
 my $protos = $root.child: 't/protos';
@@ -43,7 +44,7 @@ LEAVE run 'rm', '-r', ~$dir if $dir.d;
 my $playlist = generator $protos.child('playlist.proto'), path => ( $protos, $protos.child('elsewhere-too') );
 is $playlist.write(:$dir).elems, 4, 'imports from several directories';
 
-my @files = generator($protos.child('common/track.proto'), path => $protos).write: :$dir;
+my @files = generator($protos.child('common/track.proto'), path => $protos).write: :$dir, :replace;
 is @files.map( *.relative: $dir ), <Proto/Common/Format.rakumod Proto/Common/Track.rakumod>, 'with imports';
 generator($_).write: :$dir for $root.child('eg/music.proto'), $protos.child('awkward_names.proto');
 
@@ -52,6 +53,15 @@ $gen.read-proto: 'syntax = "proto3"; package disc.v1; message Disc { int32 x = 1
 is $gen.write( dir => ~$dir, prefix => 'Text' )».relative($dir), 'Text/Disc/V1.rakumod',
   'text is named after its package, with another prefix';
 like $dir.child('Text/Disc/V1.rakumod').slurp, /'unit module Text::Disc::V1;'/, 'also inside the module';
+
+my $parsed = Protobuf::Parser.new.parse-proto: q:to/PROTO/;
+  syntax = "proto3";
+  package parsed;
+  message Album { Track t = 1; }
+  message Track { string name = 1; }
+  PROTO
+is Protobuf::Generator.new( definition => $parsed ).write( :$dir )».relative($dir), 'Proto/Parsed.rakumod',
+  'start with a definition';
 
 sub raku($code) {
   my $proc = run $*EXECUTABLE, '-I', $root.child('lib'), '-I', $dir, '-e', $code, :out, :err;
@@ -95,7 +105,7 @@ is raku(q:to/RAKU/), "Proto::Common::Format::Format VINYL found", 'an imported t
   RAKU
 
 $dir.child('Proto/Music.rakumod').spurt: '# my own';
-throws-like { generator($root.child: 'eg/music.proto').write: :$dir }, Exception, 'keep other files',
-  message => /'was not generated'/;
+throws-like { generator($root.child: 'eg/music.proto').write: :$dir }, Exception, 'keep existing files',
+  message => /exists/;
 
 done-testing;

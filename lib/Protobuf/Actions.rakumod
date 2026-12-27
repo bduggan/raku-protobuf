@@ -11,12 +11,16 @@ class Protobuf::Definition {
   has @.missing;   # names of imports that were not found
 
   submethod TWEAK {
-    %!types{ .key } = .value for @!imports.map: |*.types;
+    %!types = @!imports.map: |*.types;
     @!missing = flat(@!missing, @!imports.map: |*.missing).unique;
     self!add-type: $_, $!package for flat @!messages, @!enums;
-    self!link-fields: $_ for @!messages;
+    self!link-fields: $_ for self.all-messages;
     self!link-endpoints;
   }
+
+  #| Including nested ones
+  method all-messages { @!messages.map: |*.nested }
+  method all-enums { |@!enums, |self.all-messages.map: |*.enums }
 
   method !add-type($type, $scope) {
     $type.full-name = ($scope, $type.name).grep( *.defined ).join: '.';
@@ -28,7 +32,6 @@ class Protobuf::Definition {
   # Types can be used before they are defined, so linking waits for all of them.
   method !link-fields($message) {
     .type = self.find-type( .type, $message.full-name ) // .type for $message.fields;
-    self!link-fields: $_ for $message.messages;
   }
 
   method !link-endpoints {
@@ -62,9 +65,9 @@ class Protobuf::Actions {
     my @messages = @things.grep( * ~~ Protobuf::Message );
     my @enums = @things.grep( * ~~ Protobuf::Enum );
     my $package = $<proto><package>.head.made;
-    my %found = $<proto><import>».made.unique.map: { $_ => &!load($_) };
-    my @missing = %found.grep( !*.value.defined )».key.sort;
-    my @imports = %found.values.grep: *.defined;
+    my @found = $<proto><import>».made.unique.map: { $_ => &!load($_) };
+    my @missing = @found.grep( !*.value.defined )».key.sort;
+    my @imports = @found».value.grep: *.defined;
     $/.make: Protobuf::Definition.new:
       :$package, :@services, :@messages, :@enums, :@imports, :@missing;
   }

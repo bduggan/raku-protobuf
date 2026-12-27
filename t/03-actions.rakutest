@@ -1,7 +1,7 @@
 use Protobuf::Parser;
 use Test;
 
-my $m = parse-proto($?FILE.IO.parent.parent.child('eg/helloworld.proto').slurp);
+my $m = Protobuf::Parser.new.parse-proto: $?FILE.IO.parent.parent.child('eg/helloworld.proto').slurp;
 my @services = $m.services;
 is @services[0].name, 'Greeter', 'service name';
 is @services[0].endpoints[0].name, 'SayHello', 'endpoint name';

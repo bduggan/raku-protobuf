@@ -1,7 +1,8 @@
 use Test;
 use Protobuf::Parser;
 
-my $p = parse-proto q:to/PROTO/;
+my $parser = Protobuf::Parser.new;
+my $p = $parser.parse-proto: q:to/PROTO/;
 syntax = "proto3";
 package music.v1;
 
@@ -75,7 +76,7 @@ is $p.dump, q:to/DUMP/.chomp, 'dump';
   message Empty
   DUMP
 
-my $radio = parse-proto 'syntax = "proto3"; message A { } service Radio { rpc Play (stream A) returns (A); }';
+my $radio = $parser.parse-proto: 'syntax = "proto3"; message A { } service Radio { rpc Play (stream A) returns (A); }';
 like $radio.dump, /'service Radio' \n '  Play (stream A) returns (A)'/, 'dump a service';
 
 done-testing;

@@ -1,7 +1,7 @@
 use Protobuf::Parser;
 use Test;
 
-my $m = parse-proto($?FILE.IO.parent.parent.child('eg/nested.proto').slurp);
+my $m = Protobuf::Parser.new.parse-proto: $?FILE.IO.parent.parent.child('eg/nested.proto').slurp;
 my $service = $m.services[0];
 is $service.endpoints[1].request.fields[0].type.name, 'HelloRequest', 'type name';
 is $service.endpoints[1].request.fields[0].type.fields[0].name, 'name', 'type has nested attributes';

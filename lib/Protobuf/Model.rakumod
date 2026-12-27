@@ -33,6 +33,10 @@ class Protobuf::Message {
   has @.messages;  # nested
   has @.enums;
   method Str { $!name }
+
+  #| This message, and all of those inside it
+  method nested { self, |@!messages.map: |*.nested }
+
   method dump {
     ( "message $!name", |( |@!enums, |@!messages, |@!fields )».dump».indent(2) ).join: "\n"
   }
