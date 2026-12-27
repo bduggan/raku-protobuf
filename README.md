@@ -4,12 +4,50 @@
 NAME
 ====
 
-Protobuf - Read and write Google Protocol Buffers
+Protobuf - Tools for working with Google Protocol Buffers
 
 SYNOPSIS
 ========
 
-Start with a `.proto` file:
+Given a a proto file like this
+
+```proto
+syntax = "proto3";
+package music;
+...
+```
+
+Parse it, like this:
+
+    use Protobuf::Parser;
+    my $spec = parse-proto 'music.proto';
+    say $spec.dump;
+
+Generate a client, like this:
+
+    use Protobuf::Generator;
+    my $gen = Protobuf::Generator.new;
+    $gen.read-proto: 'music.proto';
+    $gen.write(dir => 'lib', prefix => "Proto");
+    # writes to lib/Proto/Music.rakumod
+
+Then use that client like this, to do a roundtrip read and write:
+
+    use Proto::Music;
+
+    my $album = Album.new: tracks => [ { name => 'one' ... 
+    my $bytes = $album.encode;
+    my $copy = Album.decode: $bytes;
+    say $copy.tracks[0].name;   # one
+
+DESCRIPTION
+===========
+
+This takes proto3 files and generates Raku classes which can then read and write protobuf messages.
+
+There are also tools here for decoding protos without .proto specs.
+
+Here is a more complete example:
 
 ```proto
 syntax = "proto3";
@@ -43,12 +81,12 @@ service Library {
 }
 ```
 
-Generate classes from it:
+Then use protoc-raku to generate class files:
 
     $ protoc-raku generate eg/music.proto
     lib/Proto/Music.rakumod
 
-And use them:
+Then use it like so:
 
 ```raku
 use Proto::Music;
@@ -65,15 +103,10 @@ my $copy = Album.decode: $bytes;
 say $copy.tracks[0].name;   # one
 ```
 
-DESCRIPTION
-===========
-
-This turns proto3 files into Raku classes, which can read and write protobuf messages.
-
 GENERATED CLASSES
 =================
 
-This is part of `lib/Proto/Music.rakumod`:
+This is what `lib/Proto/Music.rakumod` looks like:
 
 ```raku
 our enum Format is export (:UNKNOWN(0), :VINYL(1), :CASSETTE(2));
@@ -87,61 +120,10 @@ class Album does Protobuf::Object is export {
 }
 ```
 
-They are ordinary classes, and can also be written by hand. The types say how to send a value: `Int32`, `SInt64`, `Fixed32`, `Float` and so on come from `Protobuf::Types`, and the others are `Str`, `Bool`, `Blob`, enums and other messages.
-
-  * `encode` returns a `Blob`, and `decode` makes an object from one.
-
-  * Attributes that are `optional`, in a `oneof`, or messages are undefined until they are set. The others have a default. Assign `Nil` to unset something.
-
-  * `release_year` is called `release-year`. A few names get an underscore, like `new_`, because they would hide something that every class needs.
-
-  * A nested message is `Album::Cover`.
-
-  * A service is a role, with a method for each `rpc`. Streams are a `Supply`. There is no networking here: write a class that does the role.
-
-  * Received data that is not in the class is kept in `unknown-fields`, and sent again by `encode`. This also goes for enum numbers without a name.
-
 GENERATING
 ==========
 
     protoc-raku generate [--output=lib] [--namespace=Proto] [--path=directory] files
-
-Every `.proto` file gets a module, named after the file: `common/track_list.proto` becomes `Proto::Common::TrackList`. Imported files are generated too. They are found in the `path`, which can be repeated; by default it is where the file is.
-
-If two modules have a class with the same name, load one of them with `need` and use its full name, like `Proto::Music::Album`.
-
-The files that come with Google's `protoc`, like `google/protobuf/timestamp.proto`, are not included. To use them, add its `include` directory to the `path`.
-
-LOOKING AT A PROTO
-==================
-
-`parse-proto` takes a file or a string, and returns a `Protobuf::Definition`.
-
-```raku
-use Protobuf;
-
-my $proto = parse-proto 'eg/music.proto'.IO;
-
-for $proto.services -> $service {
-  say $service.name;
-  say "  { .name } takes { .request } and returns { .response }" for $service.endpoints;
-}
-# Library
-#   Find takes Search and returns Album
-
-for $proto.messages -> $message {
-  say $message.name;
-  say "  { .number }: { .name } ({ .type })" for $message.fields;
-}
-# Track
-#   1: name (string)
-#   2: seconds (int32)
-# ...
-```
-
-If an import cannot be found, the rest of the file still works, and `$proto.missing` has its name.
-
-With no other arguments than files, `protoc-raku` lists their services.
 
 OTHER MODULES
 =============
@@ -152,7 +134,9 @@ OTHER MODULES
 
   * `Protobuf::Generator` -- writes the classes
 
-  * `Protobuf::Grammar` and `Protobuf::Actions` -- parse a `.proto` file
+  * `Protobuf::Parser` -- for parsing, provides `parse-proto`
+
+  * `Protobuf::Grammar` and `Protobuf::Actions` -- used by the parser
 
 TODO
 ====

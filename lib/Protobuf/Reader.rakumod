@@ -1,6 +1,8 @@
 #| Reads the wire format
 unit class Protobuf::Reader;
 
+my $limit = 2⁷⁰;  # more than any varint; computed once, for speed
+
 #| The default decoder
 class UTF8 {
   method decode(@bytes) { Blob.new(@bytes).decode }
@@ -11,17 +13,23 @@ has $.pos = 0;
 has $.end = $!bytes.elems;
 has $.decoder = UTF8.new;  # for text
 
-# multiply rather than shift: values can be wider than 32 bits
+# Nearly every byte goes through here, so check for the end just once.
+# Multiplying allows values wider than 32 bits
 method varint {
-  my ($n, $scale) = 0, 1;
-  loop {
-    die 'truncated: a number continues past the end' if $!pos ≥ $!end;
-    die 'a varint is longer than ten bytes' if $scale ≥ 2⁷⁰;
-    my $byte = $!bytes[$!pos++];
-    $n += ($byte +& 127) × $scale;
-    return $n if $byte < 128;
-    $scale ×= 128;
+  my $n = $!bytes[$!pos++] // 0;
+  if $n ≥ 128 {
+    $n -= 128;
+    my $scale = 128;
+    loop {
+      my $byte = $!bytes[$!pos++] // 0;  # past the end, 0 stops the loop
+      $n += ($byte +& 127) × $scale;
+      last if $byte < 128;
+      $scale ×= 128;
+      die 'a varint is longer than ten bytes' if $scale ≥ $limit;
+    }
   }
+  die 'truncated: a number continues past the end' if $!pos > $!end;
+  $n
 }
 
 method varints {
@@ -41,20 +49,28 @@ method take-bytes($n) {
 }
 
 #| Each field's number and value, read as they are needed; nested messages are readers too
-method fields { self.records.map: -> ($number, $, $value) { ($number, $value) } }
+method fields {
+  gather while $!pos < $!end {
+    my $key = self.varint;
+    take ($key +> 3, self!value: $key +& 7);
+  }
+}
 
 #| Each field's number, wire type and value
 method records {
   gather while $!pos < $!end {
     my $key = self.varint;
-    my $value = do given $key +& 7 {
-      when 0 { self.varint }
-      when 1 { self.take-bytes: 8 }
-      when 2 { self.take-bytes: self.varint }
-      when 5 { self.take-bytes: 4 }
-      default { die "unexpected wire type $_" }
-    }
-    take ($key +> 3, $key +& 7, $value);
+    take ($key +> 3, $key +& 7, self!value: $key +& 7);
+  }
+}
+
+method !value($type) {
+  given $type {
+    when 0 { self.varint }
+    when 1 { self.take-bytes: 8 }
+    when 2 { self.take-bytes: self.varint }
+    when 5 { self.take-bytes: 4 }
+    default { die "unexpected wire type $_" }
   }
 }
 

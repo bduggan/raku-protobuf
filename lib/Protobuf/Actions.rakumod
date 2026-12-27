@@ -45,6 +45,11 @@ class Protobuf::Definition {
     my @names = (@scope.elems ... 0).map: { ( |@scope.head($_), $name ).join: '.' };
     %!types{ @names }.first: *.defined
   }
+
+  #| An outline of the file, as text
+  method dump {
+    ( ( "package $_" with $!package ), |( |@!enums, |@!messages, |@!services )».dump ).join: "\n"
+  }
 }
 
 class Protobuf::Actions {

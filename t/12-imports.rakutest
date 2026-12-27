@@ -1,10 +1,11 @@
 use Test;
-use Protobuf;
+use Protobuf::Parser;
 
 my $dir = $?FILE.IO.parent.child: 'protos';
 my $p = parse-proto $dir.child: 'playlist.proto';
 
 is $p.file, 'playlist.proto', 'the name of the file';
+is parse-proto( ~$dir.child: 'playlist.proto' ).file, 'playlist.proto', 'a file name works too';
 is $p.messages».name, 'Playlist', 'only the messages in this file';
 my %type = $p.messages.head.fields.map: { .name => .type };
 is %type<tracks>.full-name, 'music.common.Track', 'an imported message';

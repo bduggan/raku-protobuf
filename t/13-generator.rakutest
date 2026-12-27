@@ -1,16 +1,15 @@
 use Test;
-use Protobuf;
 use Protobuf::Generator;
 
 my $root = $?FILE.IO.parent.parent;
 my $protos = $root.child: 't/protos';
 sub generator($file, *%options) {
-  Protobuf::Generator.new: definition => parse-proto($file, |%options)
+  Protobuf::Generator.new.read-proto: $file, |%options
 }
 sub source($text, *%options) {
-  my $definition = parse-proto "syntax = \"proto3\";\n$text", |%options;
-  $definition.file = 'test.proto';
-  Protobuf::Generator.new( :$definition ).module
+  my $gen = generator "syntax = \"proto3\";\n$text", |%options;
+  $gen.definition.file = 'test.proto';
+  $gen.module
 }
 
 is generator($root.child: 'eg/music.proto').module, $root.child('t/generated/Music.rakumod').slurp, 'music.proto';
@@ -18,7 +17,7 @@ is generator($root.child: 'eg/music.proto').module, $root.child('t/generated/Mus
 for 'music.proto' => 'Proto::Music', 'common/track_list.proto' => 'Proto::Common::TrackList',
     'a-b/2.proto' => 'Proto::AB::P2' {
   my $definition = Protobuf::Definition.new: file => .key;
-  is Protobuf::Generator.new( :$definition ).module-name( $definition ), .value, "module for { .key }";
+  is Protobuf::Generator.new.module-name( $definition ), .value, "module for { .key }";
 }
 
 my $awkward = generator($protos.child: 'awkward_names.proto').module;
@@ -42,11 +41,17 @@ my $dir = $*TMPDIR.child: "protobuf-test-$*PID";
 LEAVE run 'rm', '-r', ~$dir if $dir.d;
 
 my $playlist = generator $protos.child('playlist.proto'), path => ( $protos, $protos.child('elsewhere-too') );
-is $playlist.write($dir).elems, 4, 'imports from several directories';
+is $playlist.write(:$dir).elems, 4, 'imports from several directories';
 
-my @files = generator($protos.child('common/track.proto'), path => $protos).write: $dir;
+my @files = generator($protos.child('common/track.proto'), path => $protos).write: :$dir;
 is @files.map( *.relative: $dir ), <Proto/Common/Format.rakumod Proto/Common/Track.rakumod>, 'with imports';
-generator($_).write: $dir for $root.child('eg/music.proto'), $protos.child('awkward_names.proto');
+generator($_).write: :$dir for $root.child('eg/music.proto'), $protos.child('awkward_names.proto');
+
+my $gen = Protobuf::Generator.new;
+$gen.read-proto: 'syntax = "proto3"; package disc.v1; message Disc { int32 x = 1; }';
+is $gen.write( dir => ~$dir, prefix => 'Text' )».relative($dir), 'Text/Disc/V1.rakumod',
+  'text is named after its package, with another prefix';
+like $dir.child('Text/Disc/V1.rakumod').slurp, /'unit module Text::Disc::V1;'/, 'also inside the module';
 
 sub raku($code) {
   my $proc = run $*EXECUTABLE, '-I', $root.child('lib'), '-I', $dir, '-e', $code, :out, :err;
@@ -90,7 +95,7 @@ is raku(q:to/RAKU/), "Proto::Common::Format::Format VINYL found", 'an imported t
   RAKU
 
 $dir.child('Proto/Music.rakumod').spurt: '# my own';
-throws-like { generator($root.child: 'eg/music.proto').write: $dir }, Exception, 'keep other files',
+throws-like { generator($root.child: 'eg/music.proto').write: :$dir }, Exception, 'keep other files',
   message => /'was not generated'/;
 
 done-testing;

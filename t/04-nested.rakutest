@@ -1,4 +1,4 @@
-use Protobuf;
+use Protobuf::Parser;
 use Test;
 
 my $m = parse-proto($?FILE.IO.parent.parent.child('eg/nested.proto').slurp);

@@ -1,15 +1,19 @@
-#| Writes Raku classes for a Protobuf::Definition
+#| Writes Raku classes for a proto
 unit class Protobuf::Generator;
 
 use Protobuf::Model;
+use Protobuf::Parser;
 
-has $.definition;
-has $.namespace = 'Proto';
+has $.definition is built(False);
+has $.prefix = 'Proto';  # the first part of the module names
 
 # full name => the Protobuf::Definition that has it
 has %!home;
 
-submethod TWEAK {
+#| Takes a file, the name of a file, or the text of a proto; and a path for imports
+method read-proto($proto, |options) {
+  $!definition = parse-proto $proto, |options;
+  %!home = ();
   for self.definitions -> $d {
     my @types = |$d.messages, |$d.enums;
     while @types.shift -> $type {
@@ -17,6 +21,7 @@ submethod TWEAK {
       @types.append: |$type.messages, |$type.enums if $type ~~ Protobuf::Message;
     }
   }
+  self
 }
 
 # How each scalar looks in Raku, and its default
@@ -54,15 +59,16 @@ method definitions {
     visit $_ for $d.imports;
     @all.push: $d unless $d === any @all;
   }
-  visit $!definition;
+  visit $!definition // die 'Nothing to generate yet: use read-proto first';
   @all
 }
 
-#| common/track_list.proto is Proto::Common::TrackList
+#| common/track_list.proto is Proto::Common::TrackList.  Without a file, use the package.
 method module-name($d) {
-  die 'This proto has no file name, so there is no name for its module' without $d.file;
-  my @parts = $d.file.IO.extension('').Str.split('/').map: *.comb( /<[A..Z a..z 0..9]>+/ )».tc.join;
-  ( $!namespace || Empty, |@parts.grep( *.chars ).map: { .match(/^\d/) ?? "P$_" !! $_ } ).join: '::'
+  my $path = do with $d.file { .IO.extension('').Str } else { $d.package.?subst: '.', '/', :g };
+  die 'This proto has no file name or package, so there is no name for its module' without $path;
+  my @parts = $path.split('/').map: *.comb( /<[A..Z a..z 0..9]>+/ )».tc.join;
+  ( $!prefix || Empty, |@parts.grep( *.chars ).map: { .match(/^\d/) ?? "P$_" !! $_ } ).join: '::'
 }
 
 #| The name of a type inside its own module
@@ -84,7 +90,7 @@ method module($d = $!definition) {
   my $name = self.module-name: $d;
   my @needs = self!used-types( $d ).map({ %!home{ .full-name } }).grep( * !=== $d )
     .map({ self.module-name: $_ }).unique.sort;
-  ( "# Generated from $d.file() by protoc-raku.  Changes will be overwritten.",
+  ( "# Generated from { $d.file // $d.package } by protoc-raku.  Changes will be overwritten.",
     'use Protobuf::Types;',
     'use Protobuf::Object;',
     |@needs.map({ "need $_;" }),
@@ -95,9 +101,10 @@ method module($d = $!definition) {
 }
 
 #| Write a module for each of the definitions, and return the files
-method write($directory = 'lib') {
+method write(:$dir = 'lib', :$prefix) {
+  $!prefix = $_ with $prefix;
   my %sources = self.definitions.map: { self.module-name( $_ ) => self.module: $_ };
-  my %files = %sources.keys.map: { $_ => $directory.IO.add: .subst( '::', '/', :g ) ~ '.rakumod' };
+  my %files = %sources.keys.map: { $_ => $dir.IO.add: .subst( '::', '/', :g ) ~ '.rakumod' };
   for %files.values.grep: { .e && !.slurp.starts-with: '# Generated from ' } {
     die "$_ was not generated, so it will not be replaced"
   }

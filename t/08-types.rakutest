@@ -1,5 +1,5 @@
 use Test;
-use Protobuf;
+use Protobuf::Parser;
 
 my $p = parse-proto q:to/PROTO/;
 syntax = "proto3";

@@ -1,6 +1,8 @@
 class Protobuf::Service {
   has $.name;
   has @.endpoints;
+
+  method dump { ( "service $!name", |@!endpoints».dump».indent(2) ).join: "\n" }
 }
 class Protobuf::Endpoint {
   has $.name;
@@ -9,6 +11,12 @@ class Protobuf::Endpoint {
   has $.response is rw;
   has Bool $.takes-stream = False;
   has Bool $.returns-stream = False;
+
+  method dump {
+    my $takes = "{ 'stream ' if $!takes-stream }$!request";
+    my $returns = "{ 'stream ' if $!returns-stream }$!response";
+    "$!name ($takes) returns ($returns)"
+  }
 }
 class Protobuf::Enum {
   has $.name;
@@ -16,6 +24,7 @@ class Protobuf::Enum {
   has @.values;  # name => number, in order; numbers can repeat
 
   method Str { $!name }
+  method dump { ( "enum $!name", |@!values.map: { "  { .key } = { .value }" } ).join: "\n" }
 }
 class Protobuf::Message {
   has $.name;
@@ -24,6 +33,9 @@ class Protobuf::Message {
   has @.messages;  # nested
   has @.enums;
   method Str { $!name }
+  method dump {
+    ( "message $!name", |( |@!enums, |@!messages, |@!fields )».dump».indent(2) ).join: "\n"
+  }
 }
 class Protobuf::Field {
   has $.name;
@@ -36,6 +48,12 @@ class Protobuf::Field {
   has %.options;   # as written, e.g. json_name => '"id"'
   has Bool $.repeated = False;
   has Bool $.optional = False;
+
+  method dump {
+    my $type = self.is-map ?? "map<$!key-type, $!type>" !! ~$!type;
+    ( "$!number:", ( 'repeated' if $!repeated ), ( 'optional' if $!optional ), $type, $!name,
+      ( "(oneof $_)" with $!oneof ) ).join: ' '
+  }
 
   method is-map { $!key-type.defined }
 

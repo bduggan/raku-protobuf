@@ -1,6 +1,6 @@
 #!/usr/bin/env raku
 
-use Protobuf;
+use Protobuf::Parser;
 use Protobuf::Generator;
 
 my %*SUB-MAIN-OPTS = :named-anywhere;
@@ -13,8 +13,9 @@ multi MAIN('generate',
   :@path,                 #= directories with imported files; the default is where the .proto file is
 ) {
   for @protos {
-    my $definition = parse-proto .IO, |(:@path if @path);
-    .say for Protobuf::Generator.new( :$definition, :$namespace ).write( $output )».relative;
+    my $gen = Protobuf::Generator.new;
+    $gen.read-proto: .IO, |(:@path if @path);
+    .say for $gen.write( dir => $output, prefix => $namespace )».relative;
   }
 }
 
