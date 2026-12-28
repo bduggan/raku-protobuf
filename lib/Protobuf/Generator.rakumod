@@ -1,4 +1,4 @@
-#| Writes Raku classes for a proto
+# Writes Raku classes for a proto
 unit class Protobuf::Generator;
 
 use Protobuf::Model;
@@ -12,7 +12,7 @@ has %!home;
 
 submethod TWEAK { self!find-homes with $!definition }
 
-#| Takes a file, the name of a file, or the text of a proto; and a path for imports
+# Takes a file, the name of a file, or the text of a proto; and a path for imports
 method read-proto($proto, |options) {
   $!definition = Protobuf::Parser.new.parse-proto: $proto, |options;
   self!find-homes;
@@ -45,19 +45,19 @@ my $method-names = set <
 
 sub type-name($name) { $name ∈ $type-names ?? $name ~ '_' !! $name }
 
-#| release_year is release-year, but track_2 stays the same: a number cannot follow a hyphen
+# release_year is release-year, but track_2 stays the same: a number cannot follow a hyphen
 sub attribute-name($name) {
   my $kebab = $name.subst: / <?after <[A..Z a..z 0..9]>> '_' <?before <[A..Z a..z]>> /, '-', :g;
   $kebab ∈ $method-names ?? $kebab ~ '_' !! $kebab
 }
 
-#| The definition and everything it imports, with imports first
+# The definition and everything it imports, with imports first
 method definitions {
   sub with-imports($d) { |$d.imports.map( |*.&with-imports ), $d }
   with-imports( $!definition // die 'Nothing to generate yet, no definitions' ).unique.List
 }
 
-#| common/track_list.proto is Proto::Common::TrackList.  Without a file, use the package.
+# common/track_list.proto is Proto::Common::TrackList.  Without a file, use the package.
 method module-name($d) {
   my $path = do with $d.file { .IO.extension('').Str } else { $d.package.?subst: '.', '/', :g };
   die 'This proto has no file name or package, so there is no name for its module' without $path;
@@ -65,7 +65,7 @@ method module-name($d) {
   ( $!prefix || Empty, |@parts.grep( *.chars ).map: { .match(/^\d/) ?? "P$_" !! $_ } ).join: '::'
 }
 
-#| The name of a type inside its own module
+# The name of a type inside its own module
 method local-name($type) {
   my $package = %!home{ $type.full-name }.package;
   my $name = $package ?? $type.full-name.substr: $package.chars + 1 !! $type.full-name;
@@ -74,12 +74,12 @@ method local-name($type) {
 
 method service-name($service) { type-name $service.name }
 
-#| The complete name of a type, with its module
+# The complete name of a type, with its module
 method full-name($type) {
   self.module-name( %!home{ $type.full-name } ) ~ '::' ~ self.local-name: $type
 }
 
-#| The source of a module for one definition
+# The source of a module for one definition
 method module($d = $!definition) {
   my $name = self.module-name: $d;
   my @needs = self!used-types( $d ).map({ %!home{ .full-name } }).grep( * !=== $d )
@@ -94,7 +94,7 @@ method module($d = $!definition) {
   ).join: "\n"
 }
 
-#| Write a module for each of the definitions, and return the files
+# Write a module for each of the definitions, and return the files
 method write(:$dir = 'lib', :$prefix, Bool :$replace) {
   $!prefix = $_ with $prefix;
   my %sources = self.definitions.map: { self.module-name( $_ ) => self.module: $_ };

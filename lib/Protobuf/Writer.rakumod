@@ -1,7 +1,7 @@
-#| Writes the wire format
+# Writes the wire format
 unit class Protobuf::Writer;
 
-#| Wire types, with the names used in the protobuf docs
+# Wire types, with the names used in the protobuf docs
 our enum Wire (:VARINT(0), :I64(1), :LEN(2), :I32(5));
 
 # signed or unsigned
@@ -11,7 +11,7 @@ my subset FieldNumber of Int where 1 ≤ * < 2²⁹;
 
 has $.bytes = buf8.new;
 
-#| Negative numbers are sent as 64 bits, so they take ten bytes
+# Negative numbers are sent as 64 bits, so they take ten bytes
 method varint(Integer64 $n) {
   my $rest = $n < 0 ?? $n + 2⁶⁴ !! +$n;
   while $rest > 127 {
@@ -47,12 +47,12 @@ method double($n) {
   self
 }
 
-#| The start of a field
+# The start of a field
 method tag(FieldNumber $number, $wire) {
   self.varint: $number +< 3 +| $wire
 }
 
-#| Bytes, with their length in front
+# Bytes, with their length in front
 method prefixed(Blob $bytes) {
   self.varint: $bytes.elems;
   $!bytes.append: $bytes;
@@ -79,7 +79,7 @@ multi method field($number, $value) {
   die "field $number: cannot write $value.raku(); use an Int, Str, Blob or writer, or see tag"
 }
 
-#| The number to send for an sint32 or sint64
+# The number to send for an sint32 or sint64
 our sub zigzag($n) { $n < 0 ?? -2 × $n - 1 !! 2 × $n }
 
 =begin pod

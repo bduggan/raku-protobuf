@@ -1,4 +1,4 @@
-#| A type for each way to send a number; the other types are Str, Bool and Blob
+# A type for each way to send a number; the other types are Str, Bool and Blob
 unit module Protobuf::Types;
 
 subset Int32    of Int is export where -2³¹ ≤ * < 2³¹;

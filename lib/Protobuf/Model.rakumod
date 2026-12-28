@@ -34,7 +34,7 @@ class Protobuf::Message {
   has @.enums;
   method Str { $!name }
 
-  #| This message, and all of those inside it
+  # This message, and all of those inside it
   method nested { self, |@!messages.map: |*.nested }
 
   method dump {
@@ -61,6 +61,6 @@ class Protobuf::Field {
 
   method is-map { $!key-type.defined }
 
-  #| Undefined unless the option is there
+  # Undefined unless the option is there
   method packed { %!options<packed>:exists ?? %!options<packed> eq 'true' !! Bool }
 }

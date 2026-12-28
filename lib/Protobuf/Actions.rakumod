@@ -18,7 +18,7 @@ class Protobuf::Definition {
     self!link-endpoints;
   }
 
-  #| Including nested ones
+  # Including nested ones
   method all-messages { @!messages.map: |*.nested }
   method all-enums { |@!enums, |self.all-messages.map: |*.enums }
 
@@ -41,7 +41,7 @@ class Protobuf::Definition {
     }
   }
 
-  #| Look for a name in a scope like "package.Outer.Inner", then in the ones around it
+  # Look for a name in a scope like "package.Outer.Inner", then in the ones around it
   method find-type($name, $scope = $!package) {
     return %!types{ $name.substr: 1 } if $name.starts-with: '.';
     my @scope = .split: '.' with $scope;
@@ -49,14 +49,14 @@ class Protobuf::Definition {
     %!types{ @names }.first: *.defined
   }
 
-  #| An outline of the file, as text
+  # An outline of the file, as text
   method dump {
     ( ( "package $_" with $!package ), |( |@!enums, |@!messages, |@!services )».dump ).join: "\n"
   }
 }
 
 class Protobuf::Actions {
-  #| Takes the name of an imported file, returns its Protobuf::Definition if it can be found
+  # Takes the name of an imported file, returns its Protobuf::Definition if it can be found
   has &.load = -> $ { Nil };
 
   method TOP($/) {

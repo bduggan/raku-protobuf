@@ -1,9 +1,9 @@
-#| Reads the wire format
+# Reads the wire format
 unit class Protobuf::Reader;
 
 my $limit = 2⁷⁰;  # more than any varint; computed once, for speed
 
-#| The default decoder
+# The default decoder
 class UTF8 {
   method decode(@bytes) { Blob.new(@bytes).decode }
 }
@@ -38,7 +38,7 @@ method varints {
   @n
 }
 
-#| Is there nothing left?
+# Is there nothing left?
 method done { $!pos ≥ $!end }
 
 method take-bytes($n) {
@@ -48,7 +48,7 @@ method take-bytes($n) {
   self.new: :$!bytes, :$!decoder, pos => $start, end => $!pos
 }
 
-#| Each field's number and value, read as they are needed; nested messages are readers too
+# Each field's number and value, read as they are needed; nested messages are readers too
 method fields {
   gather while $!pos < $!end {
     my $key = self.varint;
@@ -56,7 +56,7 @@ method fields {
   }
 }
 
-#| Each field's number, wire type and value
+# Each field's number, wire type and value
 method records {
   gather while $!pos < $!end {
     my $key = self.varint;
@@ -74,7 +74,7 @@ method !value($type) {
   }
 }
 
-#| The rest of the bytes
+# The rest of the bytes
 method blob {
   Blob.new: $!bytes ~~ Blob ?? $!bytes.subbuf($!pos, $!end - $!pos) !! $!bytes[$!pos ..^ $!end]
 }
@@ -88,10 +88,10 @@ method double   { self.take-bytes(8).blob.read-num64: 0, LittleEndian }
 
 method text { $!decoder.decode: $!bytes[$!pos ..^ $!end].Array }
 
-#| The signed number in an sint32 or sint64
+# The signed number in an sint32 or sint64
 our sub zigzag($n) { $n +& 1 ?? -($n + 1) div 2 !! $n div 2 }
 
-#| The signed number in an int32 or int64, which arrives as an unsigned varint
+# The signed number in an int32 or int64, which arrives as an unsigned varint
 our sub signed($n, $bits = 64) {
   my $low = $n % 2 ** $bits;
   $low < 2 ** ($bits - 1) ?? $low !! $low - 2 ** $bits

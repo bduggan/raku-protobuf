@@ -1,4 +1,4 @@
-#| Turns the attributes of a Protobuf::Object into bytes, and back
+# Turns the attributes of a Protobuf::Object into bytes, and back
 unit class Protobuf::Codec;
 
 use Protobuf::Reader;
@@ -67,7 +67,7 @@ sub kind-of($type) {
   %scalars{ short-name $type } // die "{ $type.^name } cannot be sent; use a type from Protobuf::Types"
 }
 
-#| One attribute
+# One attribute
 class Field {
   has $.attribute;
   has $.number = $!attribute.field-number;
@@ -81,13 +81,13 @@ class Field {
   has $.key-type = $!is-map ?? $!attribute.type.keyof !! Nil;
   has $.key-kind = $!is-map ?? kind-of( $!key-type ) !! Nil;
 
-  #| Is "not set" different from having the default value?
+  # Is "not set" different from having the default value?
   has Bool $.has-presence = so %!options<optional> || $!oneof || $!kind ~~ Message-Kind;
 
-  #| The container, so this can be assigned to
+  # The container, so this can be assigned to
   method of($object) is raw { $!attribute.get_value: $object }
 
-  #| Keys are often strings, like in { 1 => 'one' }
+  # Keys are often strings, like in { 1 => 'one' }
   method to-keys(%values) {
     my %typed{Mu} = %values.pairs.map: { self!to-key( .key ) => .value };
     %typed
@@ -101,7 +101,7 @@ class Field {
   }
 }
 
-#| All of the fields in a class
+# All of the fields in a class
 class Layout {
   has $.class;
   has @.fields = $!class.^attributes( :local ).grep( *.?field-number ).map({ Field.new: attribute => $_ })
@@ -112,7 +112,7 @@ class Layout {
   has %.oneofs = @!fields.grep( *.oneof ).classify: *.oneof;
   has $.name = short-name $!class;
 
-  #| Check the arguments for a new object, and return any that need another value
+  # Check the arguments for a new object, and return any that need another value
   method check(%values) {
     for %values.keys.grep: { !%!by-name{ $_ } } {
       die "$!name has no attribute named $_"

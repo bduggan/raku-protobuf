@@ -93,13 +93,13 @@ For further fascinating reading, here are the other classes.  Note that for ligh
 serialization and deserialization (e.g. for things like mapbox vector tiles) you can just
 use the reader and writer classes directly for speed and convenience.
 
-=item C<Protobuf::Reader> and C<Protobuf::Writer> -- the wire format, look ma, no C<.proto> file
+=item L<C<Protobuf::Reader>|https://github.com/bduggan/raku-protobuf/blob/master/docs/lib/Protobuf/Reader.md> and L<C<Protobuf::Writer>|https://github.com/bduggan/raku-protobuf/blob/master/docs/lib/Protobuf/Writer.md> -- the wire format, look ma, no C<.proto> file
 
 =item C<Protobuf::Object> -- meta object description including the C<is field> trait
 
-=item C<Protobuf::Generator> -- code generator
+=item L<C<Protobuf::Generator>|https://github.com/bduggan/raku-protobuf/blob/master/docs/lib/Protobuf/Generator.md> -- code generator
 
-=item C<Protobuf::Parser> -- for parsing, which makes use of the fun...
+=item L<C<Protobuf::Parser>|https://github.com/bduggan/raku-protobuf/blob/master/docs/lib/Protobuf/Parser.md> -- for parsing, which makes use of the fun...
 
 =item C<Protobuf::Grammar> and C<Protobuf::Actions> -- used by the parser
 
