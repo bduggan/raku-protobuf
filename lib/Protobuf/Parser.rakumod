@@ -42,7 +42,7 @@ multi method parse-proto(Str $s, :$path = '.') {
 
 =head1 NAME
 
-Protobuf::Parser -- parse protobufs
+Protobuf::Parser - Parse protobufs
 
 =head1 DESCRIPTION
 
@@ -54,7 +54,7 @@ Parse protobuf definitions.
 =item parse-proto('music.proto'.IO.slurp, path => ('.'))
 
 Parse a proto definition.  Protos can also contain imports from other protos,
-so pass a $path if you want to look elsewhere for the imports.
+so pass a C<path> if you want to look elsewhere for the imports.
 
 =end pod
 

@@ -185,7 +185,7 @@ method !role($d, $service) {
 
 =head1 NAME
 
-Protobuf::Generator -- generate protobufs
+Protobuf::Generator - Generate Raku classes from protobufs
 
 =head1 TODO
 

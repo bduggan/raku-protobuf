@@ -1,7 +1,7 @@
 NAME
 ====
 
-Protobuf::Generator -- generate protobufs
+Protobuf::Generator - Generate Raku classes from protobufs
 
 TODO
 ====

@@ -1,7 +1,7 @@
 NAME
 ====
 
-Protobuf::Parser -- parse protobufs
+Protobuf::Parser - Parse protobufs
 
 DESCRIPTION
 ===========
@@ -15,5 +15,5 @@ METHODS
 
   * parse-proto('music.proto'.IO.slurp, path => ('.'))
 
-Parse a proto definition. Protos can also contain imports from other protos, so pass a $path if you want to look elsewhere for the imports.
+Parse a proto definition. Protos can also contain imports from other protos, so pass a `path` if you want to look elsewhere for the imports.
 

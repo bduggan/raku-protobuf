@@ -10,7 +10,7 @@ Protobuf - Tools for working with Google Protocol Buffers
 
 Short version
 
-    protoc-raku generate music.proto
+    protoc-raku generate --output=protolib music.proto
 
 Longer version
 
@@ -24,14 +24,13 @@ Longer version
       message Album {
         string name = 1;
         repeated Track tracks = 2;
-
       }
       message Track {
         string name = 1;
       }
       PROTO
 
-    # parse it to a Proto::Defintion
+    # parse it to a Protobuf::Definition
     my $p = Protobuf::Parser.new;
     my $def = $p.parse-proto: $str;
 
@@ -64,8 +63,8 @@ and decode some data:
 =head1 DESCRIPTION
 
 This is a collection of classes and modules for using Google Protocol Buffers, aka
-protobufs.  protobufs are a serialization format and a data description format.  The
-latter comes in the form of typed class hierarchies in `.proto` files; so are sometimes
+protobufs.  Protobufs are a serialization format and a data description format.  The
+latter comes in the form of typed class hierarchies in C<.proto> files, so they are sometimes
 called "protos". Typically, the class hierarchy is used to generate code in a variety
 of languages -- each language then has its own way of converting the data into whatever
 types it supports.
@@ -86,14 +85,14 @@ class Album does Protobuf::Object is export {
 }
 =end code
 
-with types like `Str` and `Int32`, and the trait `is field` to describe
+with types like C<Str> and C<Int32>, and the trait C<is field> to describe
 the protobuf index.  The protobuf serialization format is intended to be
-backwards compatbile, so new fields do not break deserialization of messages
+backwards compatible, so new fields do not break deserialization of messages
 that do not have those new fields.
 
 =head1 GENERATING
 
-The `protoc-raku` command can be used to generate Raku classes from proto files.
+The C<protoc-raku> command can be used to generate Raku classes from proto files.
 
     protoc-raku generate [--output=lib] [--namespace=Proto] [--path=directory] [--replace] files
 
