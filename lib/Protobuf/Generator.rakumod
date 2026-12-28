@@ -23,23 +23,20 @@ method !find-homes {
   %!home = self.definitions.map: { |( ( |.all-messages, |.all-enums )».full-name X=> $_ ) }
 }
 
-# How each scalar looks in Raku, and its default
-my %scalars =
-  double   => ( Double   => '0e0' ),   float    => ( Float    => '0e0' ),
-  int32    => ( Int32    => '0' ),     int64    => ( Int64    => '0' ),
-  uint32   => ( UInt32   => '0' ),     uint64   => ( UInt64   => '0' ),
-  sint32   => ( SInt32   => '0' ),     sint64   => ( SInt64   => '0' ),
-  fixed32  => ( Fixed32  => '0' ),     fixed64  => ( Fixed64  => '0' ),
-  sfixed32 => ( SFixed32 => '0' ),     sfixed64 => ( SFixed64 => '0' ),
-  bool     => ( Bool     => 'False' ), string   => ( Str      => "''" ),
-  bytes    => ( Blob     => 'Blob.new' );
+# How each scalar looks in Raku.  Numbers are native types, except where they can be unset or in a map.
+my %native =
+  |( <int32 sint32 sfixed32> X=> 'int32' ),  |( <int64 sint64 sfixed64> X=> 'int64' ),
+  |( <uint32 fixed32>        X=> 'uint32' ), |( <uint64 fixed64>        X=> 'uint64' ),
+  float => 'num32', double => 'num64';
+my %object = |( %native.keys X=> 'Int' ), |( <float double> X=> 'Real' ),
+  bool => 'Bool', string => 'Str', bytes => 'Blob';
+my %default = Int => '0', Real => '0e0', Bool => 'False', Str => "''", Blob => 'Blob.new';
 
-# Fields that always have a value use native types, if Rakudo has one.
-my %native = |<Int32 Int64 UInt32 UInt64>.map({ $_ => .lc }),
-  Float => 'num32', Double => 'num64';
+# These native types need no option to say how they are sent.
+my $usual = set <int32 int64 uint32 uint64 float double>;
 
 # Generated code uses these types, so nothing else can have their names.
-my $type-names = set |%scalars.values».key, |%native.values, <Protobuf Supply Int Real Any Mu Nil True False>;
+my $type-names = set |%object.values, |%native.values, <Protobuf Supply Any Mu Nil True False>;
 
 # An attribute with one of these names would hide a method that every object needs.
 my $method-names = set <
@@ -89,7 +86,6 @@ method module($d = $!definition) {
   my @needs = self!used-types( $d ).map({ %!home{ .full-name } }).grep( * !=== $d )
     .map({ self.module-name: $_ }).unique.sort;
   ( "# Generated from { $d.file // $d.package } by protoc-raku.  Changes will be overwritten.",
-    'use Protobuf::Types;',
     'use Protobuf::Object;',
     |@needs.map({ "need $_;" }),
     "unit module $name;",
@@ -145,25 +141,28 @@ method !class($d, $message) {
 method !attribute($d, $message, $field) {
   CATCH { default { die "{ $message.full-name }.{ $field.name }: { .message }" } }
   my $name = attribute-name $field.name;
-  my $type = self!type: $d, $field.type;
+  # Rakudo cannot push numbers from 2⁶³ to a native array of unsigned numbers.
+  my $boxed = $field.is-map || $field.optional || $field.oneof
+    || $field.repeated && $field.type eq <uint64 fixed64>.any;
+  my $native = %native{ $field.type } unless $boxed;
+  my $type = $native // self!type: $d, $field.type;
 
   my @options = $field.number,
     ( ':optional' if $field.optional ),
     ( ":oneof<$_>" with $field.oneof ),
+    ( ":{ $field.type }" if %native{ $field.type } and !$native || $field.type ∉ $usual ),
+    ( ":key<{ $field.key-type }>" if $field.is-map and %native{ $field.key-type } ),
     ( ':!packed' if $field.packed === False );
   my $is-field = "is field({ @options.join: ', ' })";
 
   return "has $type \%.{ $name }\{{ self!type: $d, $field.key-type }\} $is-field;" if $field.is-map;
-  # Rakudo cannot push numbers from 2⁶³ to a native array of unsigned numbers.
-  my $boxed = $field.repeated ?? $type eq 'UInt64' !! $field.optional || $field.oneof;
-  $type = %native{ $type } // $type unless $boxed;
   return "has $type \@.$name $is-field;" if $field.repeated;
   $is-field ~= " = $_" with self!default: $d, $field;
   "has $type \$.$name is rw $is-field;"
 }
 
 method !type($d, $type) {
-  return %scalars{ $type }.key if %scalars{ $type }:exists;
+  return $_ with %object{ $type };
   die "the type $type is not defined; these imports were not found: { $d.missing.join: ', ' }"
     if $type ~~ Str && $d.missing;
   die "the type $type is not defined" if $type ~~ Str;
@@ -172,7 +171,7 @@ method !type($d, $type) {
 
 method !default($d, $field) {
   return Nil if $field.optional or $field.oneof or $field.type ~~ Protobuf::Message;
-  return %scalars{ $field.type }.value if $field.type ~~ Str;
+  return %default{ %object{ $field.type } } if $field.type ~~ Str;
   my @values := $field.type.values;
   my $first = @values.first( *.value == 0 ) // @values.head;
   "{ self!type: $d, $field.type }::{ type-name $first.key }"

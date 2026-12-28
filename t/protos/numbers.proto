@@ -1,0 +1,63 @@
+// Every kind of number, in every kind of field
+syntax = "proto3";
+package numbers;
+
+message Single {
+  int32 int32 = 1;
+  int64 int64 = 2;
+  uint32 uint32 = 3;
+  uint64 uint64 = 4;
+  sint32 sint32 = 5;
+  sint64 sint64 = 6;
+  fixed32 fixed32 = 7;
+  fixed64 fixed64 = 8;
+  sfixed32 sfixed32 = 9;
+  sfixed64 sfixed64 = 10;
+  float float = 11;
+  double double = 12;
+}
+
+message Several {
+  repeated int32 int32 = 1;
+  repeated int64 int64 = 2;
+  repeated uint32 uint32 = 3;
+  repeated uint64 uint64 = 4;
+  repeated sint32 sint32 = 5;
+  repeated sint64 sint64 = 6;
+  repeated fixed32 fixed32 = 7;
+  repeated fixed64 fixed64 = 8;
+  repeated sfixed32 sfixed32 = 9;
+  repeated sfixed64 sfixed64 = 10;
+  repeated float float = 11;
+  repeated double double = 12;
+}
+
+message Maybe {
+  optional int32 int32 = 1;
+  optional int64 int64 = 2;
+  optional uint32 uint32 = 3;
+  optional uint64 uint64 = 4;
+  optional sint32 sint32 = 5;
+  optional sint64 sint64 = 6;
+  optional fixed32 fixed32 = 7;
+  optional fixed64 fixed64 = 8;
+  optional sfixed32 sfixed32 = 9;
+  optional sfixed64 sfixed64 = 10;
+  optional float float = 11;
+  optional double double = 12;
+}
+
+message Maps {
+  map<int32, int32> int32 = 1;
+  map<int64, int64> int64 = 2;
+  map<uint32, uint32> uint32 = 3;
+  map<uint64, uint64> uint64 = 4;
+  map<sint32, sint32> sint32 = 5;
+  map<sint64, sint64> sint64 = 6;
+  map<fixed32, fixed32> fixed32 = 7;
+  map<fixed64, fixed64> fixed64 = 8;
+  map<sfixed32, sfixed32> sfixed32 = 9;
+  map<sfixed64, sfixed64> sfixed64 = 10;
+  map<string, float> float = 11;
+  map<string, double> double = 12;
+}

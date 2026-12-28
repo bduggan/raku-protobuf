@@ -4,7 +4,7 @@ package very.awkward;
 
 option java_package = "}; die 'option'; {";
 
-enum Size { Int32 = 0; BIG = 5; LARGE = 5; LOST = -1; }
+enum Size { int32 = 0; BIG = 5; LARGE = 5; LOST = -1; }
 
 message Str {
   string new = 1;

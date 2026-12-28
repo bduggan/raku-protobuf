@@ -22,7 +22,6 @@
     "Protobuf::Object": "lib/Protobuf/Object.rakumod",
     "Protobuf::Parser": "lib/Protobuf/Parser.rakumod",
     "Protobuf::Reader": "lib/Protobuf/Reader.rakumod",
-    "Protobuf::Types": "lib/Protobuf/Types.rakumod",
     "Protobuf::Writer": "lib/Protobuf/Writer.rakumod"
   },
   "repo-type": "git",

@@ -87,8 +87,8 @@ class Album does Protobuf::Object is export {
   has Str $.title is rw is field(1) = '';
   has Format $.format is rw is field(2) = Format::UNKNOWN;
   has Track @.tracks is field(3);
-  has Int32 %.charts{Str} is field(4);
-  has Int32 $.year is rw is field(5, :optional);
+  has Int %.charts{Str} is field(4, :int32);
+  has Int $.year is rw is field(5, :optional, :int32);
 }
 =end code
 
@@ -100,8 +100,19 @@ that do not have those new fields.
 Numbers use native types where possible: C<int32>, C<int64>, C<uint32>, C<uint64>, C<num32>
 (a C<float>), and C<num64> (a C<double>).
 
-Sometimes types like C<Int32> are used -- for maps, lists, and C<optional> and C<oneof> fields.
-C<SInt32>, C<Fixed32>, C<SFixed32> etc. are always used, since there are no native types for these.
+C<Int> and C<Real> are used for maps, and for C<optional> and C<oneof> fields, since native types
+always have a value.  They are also used for lists of C<uint64> and C<fixed64>.
+
+The other options say how a number is sent, using the name of the protobuf type.  An C<Int> or C<Real>
+always needs one, and so do native types that are sent in another way.  Maps have C<:key> if the keys are
+numbers:
+
+=begin code :lang<raku>
+  has int32 $.offset is rw is field(6, :sint32) = 0;
+  has Str %.sides{Int} is field(7, :key<int32>);
+=end code
+
+An C<Int> that is too big for its protobuf type is an error in C<encode>.  Native types with 32 bits wrap around.
 
 These decisions may change in the future; ideas are welcome!
 

@@ -1,35 +1,20 @@
 use Test;
 use lib $?FILE.IO.parent.child: 'generated';
 use Music;
-use Protobuf::Types;
 use Protobuf::Object;
 
-plan 23;
+plan 19;
 
 # things that are not in music.proto
 class Label does Protobuf::Object {
   has Str $.url is rw is field(1, :oneof<contact>);
-  has Int32 $.phone is rw is field(2, :oneof<contact>);
+  has Int $.phone is rw is field(2, :oneof<contact>, :int32);
   has int32 @.years is field(3);
-  has Int32 @.codes is field(4, :!packed);
+  has Int @.codes is field(4, :int32, :!packed);
   has Track $.jingle is rw is field(5);
-  has Track %.sides{Int32} is field(6);
-  has SInt32 $.offset is rw is field(7) = 0;
+  has Track %.sides{Int} is field(6, :key<int32>);
+  has int32 $.offset is rw is field(7, :sint32) = 0;
   has num64 $.rating is rw is field(8) = 0e0;
-}
-
-class Numbers does Protobuf::Object {
-  has uint32 $.a is rw is field(1) = 0;
-  has uint64 $.b is rw is field(2) = 0;
-  has SInt64 $.c is rw is field(3) = 0;
-  has Fixed32 $.d is rw is field(4) = 0;
-  has Fixed64 $.e is rw is field(5) = 0;
-  has SFixed32 $.f is rw is field(6) = 0;
-  has SFixed64 $.g is rw is field(7) = 0;
-  has num32 $.h is rw is field(8) = 0e0;
-  has Fixed32 @.i is field(9);
-  has num64 @.j is field(10);
-  has uint64 @.k is field(11);
 }
 
 class Unset does Protobuf::Object {
@@ -58,14 +43,6 @@ is hex($label.encode),
   '10 05 1a 0d 01 ff ff ff ff ff ff ff ff ff 01 ac 02 20 04 20 00 2a 04 0a 02 68 69 '
   ~ '32 07 08 02 12 03 0a 01 42 38 03 41 00 00 00 00 00 00 f8 3f', 'other kinds of fields';
 is hex(Label.decode($label.encode).encode), hex($label.encode), 'there and back';
-
-my $numbers = Numbers.new:
-  a => 2³² - 1, b => 2⁶⁴ - 1, c => -2⁶³, d => 2³² - 1, e => 2⁶⁴ - 1, f => -2³¹, g => -2⁶³,
-  h => 1.5, i => [2³² - 1, 0], j => [1, 2.5], k => [2⁶⁴ - 1, 1];
-is-deeply Numbers.decode($numbers.encode), $numbers, 'the largest and smallest numbers';
-is $numbers.b, 2⁶⁴ - 1, 'a large unsigned number';
-is $numbers.j, (1, 2.5), 'floats can be made from other numbers';
-is hex(Numbers.new.encode), '', 'number defaults are left out';
 
 is hex(Album.new(title => '', format => UNKNOWN).encode), '', 'defaults are left out';
 is hex(Album.new(year => 0).encode), '28 00', 'optional is written if it is there';

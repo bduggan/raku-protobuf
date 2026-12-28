@@ -10,7 +10,6 @@ my @modules = <
   Protobuf::Object
   Protobuf::Parser
   Protobuf::Reader
-  Protobuf::Types
   Protobuf::Writer
 >;
 

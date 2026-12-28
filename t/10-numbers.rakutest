@@ -1,0 +1,66 @@
+use Test;
+use lib $?FILE.IO.parent.child: 'generated';
+use Numbers;
+use Protobuf::Object;
+
+# type, smallest, largest, and the bytes for the one that is further from zero
+my @integers =
+  ( 'int32',    -2³¹, 2³¹ - 1, '08 80 80 80 80 f8 ff ff ff ff 01' ),
+  ( 'int64',    -2⁶³, 2⁶³ - 1, '10 80 80 80 80 80 80 80 80 80 01' ),
+  ( 'uint32',      0, 2³² - 1, '18 ff ff ff ff 0f' ),
+  ( 'uint64',      0, 2⁶⁴ - 1, '20 ff ff ff ff ff ff ff ff ff 01' ),
+  ( 'sint32',   -2³¹, 2³¹ - 1, '28 ff ff ff ff 0f' ),
+  ( 'sint64',   -2⁶³, 2⁶³ - 1, '30 ff ff ff ff ff ff ff ff ff 01' ),
+  ( 'fixed32',     0, 2³² - 1, '3d ff ff ff ff' ),
+  ( 'fixed64',     0, 2⁶⁴ - 1, '41 ff ff ff ff ff ff ff ff' ),
+  ( 'sfixed32', -2³¹, 2³¹ - 1, '4d 00 00 00 80' ),
+  ( 'sfixed64', -2⁶³, 2⁶³ - 1, '51 00 00 00 00 00 00 00 80' );
+my @floats =
+  ( 'float',    -1.5,       1, '5d 00 00 c0 bf' ),
+  ( 'double',   -1.5,       1, '61 00 00 00 00 00 00 f8 bf' );
+
+plan 53;
+
+sub hex($message) { $message.encode».fmt('%02x').join: ' ' }
+sub again($message) { $message.decode: $message.encode }
+sub fails(&code, $message, $test) { throws-like &code, Exception, $test, :$message }
+
+for |@integers, |@floats -> ($type, $low, $high, $bytes) {
+  my $far = $low || $high;
+  is hex( Single.new: |( $type => $far ) ), $bytes, "$type: the bytes for $far";
+
+  is-deeply ( Maybe.new, Maybe.new: |( $type => 0 ) ).map({ again( $_ )."$type"().defined }).List,
+    (False, True), "$type: unset is different from 0";
+
+  my $single = again Single.new: |( $type => $high );
+  my $several = again Several.new: |( $type => [ $low, 0, $high ] );
+  my $maybe = again Maybe.new: |( $type => $low );
+  my $maps = again Maps.new: |( $type => { $low => $high, $high => $low } );
+  is ( $single."$type"(), |$several."$type"(), $maybe."$type"(), |$maps."$type"().sort( +*.key )».value ),
+    ( $high, $low, 0, $high, $low, $high, $low ), "$type: there and back, in every kind of field";
+}
+
+for @integers -> ($type, $low, $high, $) {
+  my @bad = ( $low - 1, $high + 1 ).map: -> $n {
+    |( Maybe.new( |( $type => $n ) ),
+       Maps.new( |( $type => { 1 => $n } ) ),
+       Maps.new( |( $type => { $n => 1 } ) ) )
+  };
+  is @bad.grep({ try .encode }), (), "$type: too small or too big";
+}
+
+fails { Maybe.new( int32 => 2³¹ ).encode }, /'Maybe.int32: ' .* 'Int32 but got Int (2147483648)'/,
+  'the error has the field, the type and the number';
+is hex( Single.new ), '', 'zeros are left out';
+is Single.new( float => 1, double => 1.5 ).double, 1.5, 'floats can be made from other numbers';
+
+# classes with mistakes
+class Vague does Protobuf::Object { has Int $.year is field(1) }
+class Vague-Key does Protobuf::Object { has Str %.names{Int} is field(1) }
+class Vague-Real does Protobuf::Object { has Real @.ratings is field(1) }
+class Always does Protobuf::Object { has int32 $.offset is field(1, :sint32, :oneof<place>) }
+
+fails { Vague.new }, /'year needs an option like :int32'/, 'an Int needs an option';
+fails { Vague-Key.new }, /'names needs an option like :key<int32>'/, 'so do the keys of a map';
+fails { Vague-Real.new }, /'ratings needs an option'/, 'and a Real';
+fails { Always.new }, /'offset is always set, since int32 is a native type'/, 'native types cannot be unset';

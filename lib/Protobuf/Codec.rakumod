@@ -40,36 +40,43 @@ my class Message-Kind {
 
 sub scalar($wire, &writer, &reader) { Scalar-Kind.new: :$wire, :&writer, :&reader }
 
+# Numbers are checked before they are sent, since an Int can be any size.
+my subset Int32  of Int where -2³¹ ≤ * < 2³¹;
+my subset Int64  of Int where -2⁶³ ≤ * < 2⁶³;
+my subset UInt32 of Int where 0 ≤ * < 2³²;
+my subset UInt64 of Int where 0 ≤ * < 2⁶⁴;
+
 my %scalars =
-  Int32    => scalar( VARINT, -> $w, $n { $w.varint: $n },         { signed $_, 32 } ),
-  Int64    => scalar( VARINT, -> $w, $n { $w.varint: $n },         { signed $_ } ),
-  UInt32   => scalar( VARINT, -> $w, $n { $w.varint: $n },         { $_ % 2³² } ),
-  UInt64   => scalar( VARINT, -> $w, $n { $w.varint: $n },         { $_ % 2⁶⁴ } ),
-  SInt32   => scalar( VARINT, -> $w, $n { $w.varint: zigzag $n },  { unzigzag $_ % 2³² } ),
-  SInt64   => scalar( VARINT, -> $w, $n { $w.varint: zigzag $n },  { unzigzag $_ % 2⁶⁴ } ),
-  Bool     => scalar( VARINT, -> $w, $b { $w.varint: +$b },        { ?$_ } ),
-  Fixed32  => scalar( I32,    -> $w, $n { $w.fixed32: $n },        { .fixed32 } ),
-  SFixed32 => scalar( I32,    -> $w, $n { $w.fixed32: $n },        { .sfixed32 } ),
-  Float    => scalar( I32,    -> $w, $n { $w.float: $n },          { .float } ),
-  Fixed64  => scalar( I64,    -> $w, $n { $w.fixed64: $n },        { .fixed64 } ),
-  SFixed64 => scalar( I64,    -> $w, $n { $w.fixed64: $n },        { .sfixed64 } ),
-  Double   => scalar( I64,    -> $w, $n { $w.double: $n },         { .double } ),
-  Str      => scalar( LEN,    -> $w, $s { $w.prefixed: $s.encode }, { .text } ),
-  Blob     => scalar( LEN,    -> $w, $b { $w.prefixed: $b },       { .blob } ),
+  int32    => scalar( VARINT, -> $w, Int32 $n { $w.varint: $n },         { signed $_, 32 } ),
+  int64    => scalar( VARINT, -> $w, Int64 $n { $w.varint: $n },         { signed $_ } ),
+  uint32   => scalar( VARINT, -> $w, UInt32 $n { $w.varint: $n },        { $_ % 2³² } ),
+  uint64   => scalar( VARINT, -> $w, UInt64 $n { $w.varint: $n },        { $_ % 2⁶⁴ } ),
+  # zigzag: small negative numbers are short
+  sint32   => scalar( VARINT, -> $w, Int32 $n { $w.varint: zigzag $n },  { unzigzag $_ % 2³² } ),
+  sint64   => scalar( VARINT, -> $w, Int64 $n { $w.varint: zigzag $n },  { unzigzag $_ % 2⁶⁴ } ),
+  bool     => scalar( VARINT, -> $w, $b { $w.varint: +$b },              { ?$_ } ),
+  # always 4 or 8 bytes
+  fixed32  => scalar( I32,    -> $w, UInt32 $n { $w.fixed32: $n },       { .fixed32 } ),
+  sfixed32 => scalar( I32,    -> $w, Int32 $n { $w.fixed32: $n },        { .sfixed32 } ),
+  float    => scalar( I32,    -> $w, $n { $w.float: $n },                { .float } ),
+  fixed64  => scalar( I64,    -> $w, UInt64 $n { $w.fixed64: $n },       { .fixed64 } ),
+  sfixed64 => scalar( I64,    -> $w, Int64 $n { $w.fixed64: $n },        { .sfixed64 } ),
+  double   => scalar( I64,    -> $w, $n { $w.double: $n },               { .double } ),
+  string   => scalar( LEN,    -> $w, $s { $w.prefixed: $s.encode },      { .text } ),
+  bytes    => scalar( LEN,    -> $w, $b { $w.prefixed: $b },             { .blob } ),
 ;
 
-# Native types are sent the same way.
-my @sized = <Int32 Int64 UInt32 UInt64>;
-%scalars{ @sized».lc } = %scalars{ @sized };
-%scalars<num32 num64> = %scalars<Float Double>;
+# How to send each type, without an option like :sint32
+my %usual = |<int32 int64 uint32 uint64>.map({ $_ => $_ }), num32 => 'float', num64 => 'double',
+  Bool => 'bool', Str => 'string', Blob => 'bytes';
 
 sub short-name($type) { $type.^name.split('::').tail }
 
-sub kind-of($type) {
+sub kind-of($type, $scalar) {
   return Message-Kind.new: class => $type
     if $type.HOW ~~ Metamodel::ClassHOW and $type.^can: 'protobuf-layout';
   return Enum-Kind.new: enum => $type if $type.HOW ~~ Metamodel::EnumHOW;
-  %scalars{ short-name $type } // die "{ $type.^name } cannot be sent; use a type from Protobuf::Types"
+  %scalars{ $scalar // %usual{ short-name $type } // return }
 }
 
 # One attribute
@@ -83,15 +90,18 @@ class Field {
   has Bool $.is-map = $!attribute.name.starts-with: '%';
   has $.type = $!repeated || $!is-map ?? $!attribute.type.of !! $!attribute.type;
   has Bool $.native = $!type.HOW ~~ Metamodel::NativeHOW;
-  has $.kind = kind-of $!type;
+  has $.kind = kind-of $!type, %!options.keys.first: { %scalars{ $_ }:exists };
   has $.key-type = $!is-map ?? $!attribute.type.keyof !! Nil;
-  has $.key-kind = $!is-map ?? kind-of( $!key-type ) !! Nil;
+  has $.key-kind = $!is-map ?? kind-of( $!key-type, %!options<key> ) !! Nil;
 
   # Is "not set" different from having the default value?
   has Bool $.has-presence = so %!options<optional> || $!oneof || $!kind ~~ Message-Kind;
 
   submethod TWEAK {
-    die "$!name is always set, since { $!type.^name } is a native type; use a type like Int32"
+    die "$!name needs an option like :int32, to say how { $!type.^name } is sent" unless $!kind;
+    die "$!name needs an option like :key<int32>, to say how { $!key-type.^name } is sent"
+      if $!is-map and !$!key-kind;
+    die "$!name is always set, since { $!type.^name } is a native type; use Int or Real"
       if $!native and %!options<optional> || $!oneof;
   }
 

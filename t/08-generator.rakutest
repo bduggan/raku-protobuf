@@ -1,7 +1,7 @@
 use Test;
 use Protobuf::Generator;
 
-plan 15;
+plan 16;
 
 my $root = $?FILE.IO.parent.parent;
 my $protos = $root.child: 't/protos';
@@ -15,6 +15,7 @@ sub source($text) {
 }
 
 is generator($root.child: 'eg/music.proto').module, $root.child('t/generated/Music.rakumod').slurp, 'music.proto';
+is generator($protos.child: 'numbers.proto').module, $root.child('t/generated/Numbers.rakumod').slurp, 'numbers.proto';
 
 for 'common/track_list.proto' => 'Proto::Common::TrackList', 'a-b/2.proto' => 'Proto::AB::P2' {
   my $definition = Protobuf::Definition.new: file => .key;
@@ -29,17 +30,7 @@ like $awkward, /'method Look(Nothing $request --> Supply)'/, 'a stream of respon
 like $awkward, /'method Tell(Supply $requests --> Nothing)'/, 'a stream of requests';
 
 like source('message A { repeated int32 x = 1 [packed = false]; }'), /':!packed'/, 'not packed';
-my $types = source q:to/PROTO/;
-  message A {
-    double a = 1;
-    repeated sint32 b = 2;
-    repeated uint64 c = 3;
-    optional float d = 4;
-    oneof e { fixed32 f = 5; }
-    map<int32, int64> g = 6;
-  }
-  PROTO
-is $types.comb(/ 'has ' <( \S+ /), <num64 SInt32 UInt64 Float Fixed32 Int64>, 'native types where possible';
+like source('message A { oneof b { fixed32 c = 1; } }'), /'has Int $.c is rw is field(1, :oneof<b>, :fixed32);'/, 'a number in a oneof';
 
 throws-like { source 'import "b.proto"; message A { B x = 1; }' }, Exception, 'missing import',
   message => 'A.x: the type B is not defined; these imports were not found: b.proto';
