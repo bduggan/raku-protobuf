@@ -28,6 +28,7 @@ Longer version
       }
       message Track {
         string name = 1;
+        int32 seconds = 2;
       }
       PROTO
 
@@ -53,12 +54,13 @@ Now write another program that uses this code to encode and decode some data:
     my $album = Proto::Music::Album.new:
       name => "White Album",
       tracks => [
-        Proto::Music::Track.new( name => "Back in the USSR" ),
-        Proto::Music::Track.new( name => "Dear Prudence" )
+        Proto::Music::Track.new( name => "Back in the USSR", seconds => 163 ),
+        Proto::Music::Track.new( name => "Dear Prudence", seconds => 236 )
       ];
 
     my $bootleg = $album.decode(  $album.encode );
     say $bootleg.tracks[1].name; # Dear Prudence
+    say $bootleg.tracks[1].seconds; # 236
 
 DESCRIPTION
 ===========
