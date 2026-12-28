@@ -61,7 +61,7 @@ Now write another program that uses this code to encode and decode some data:
 DESCRIPTION
 ===========
 
-This is a collection of classes and modules for using Google Protocol Buffers, aka protobufs. protobufs are a serialization format as well as a way to describe a typed class hierarchy which is then used for serialization and deserialization. Typically, the class hierarchy is used to generate code in a variety of languages which can then exchanged data. The lingua francs ia the protobuf format.
+This is a collection of classes and modules for using Google Protocol Buffers, aka protobufs. protobufs are a serialization format and a data description format. The latter comes in the form of typed class hierarchies in `.proto` files; so are sometimes called "protos". Typically, the class hierarchy is used to generate code in a variety of languages -- each language then has its own way of converting the data into whatever types it supports.
 
 GENERATED CLASSES
 =================
