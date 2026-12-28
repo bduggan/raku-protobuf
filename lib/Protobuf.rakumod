@@ -8,10 +8,16 @@ Protobuf - Tools for working with Google Protocol Buffers
 
 =head1 SYNOPSIS
 
+Short version
+
+    protoc-raku generate music.proto
+
+Longer version
+
     use Protobuf::Parser;
     use Protobuf::Generator;
 
-    # start with a proto def (files work too)
+    # contents of music.proto:
     my $str = q:to/PROTO/;
       syntax = "proto3";
       package music;
@@ -33,13 +39,14 @@ Protobuf - Tools for working with Google Protocol Buffers
     my $g = Protobuf::Generator.new(definition => $def);
     $g.write: dir => 'protolib';
 
-    # generates
-    #   protolib
-    #     └── Proto
-    #         └── Music.rakumod
-    #
+Both of these generate this directory structure:
 
-Now write another program that uses this code:
+    protolib
+      └── Proto
+          └── Music.rakumod
+
+Now write another program that uses this code to encode
+and decode some data:
 
     use lib 'protolib';
     use Proto::Music;
