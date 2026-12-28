@@ -93,28 +93,12 @@ class Album does Protobuf::Object is export {
 =end code
 
 with types like C<Str> and C<int32>, and the trait C<is field> to describe
-the protobuf index.  The protobuf serialization format is intended to be
-backwards compatible, so new fields do not break deserialization of messages
-that do not have those new fields.
+the protobuf index.
 
-Numbers use native types where possible: C<int32>, C<int64>, C<uint32>, C<uint64>, C<num32>
-(a C<float>), and C<num64> (a C<double>).
+Numbers use native types like C<int32>, C<int64> where possible
+and C<Int>s and C<Real>s where it isn't (e.g. in lists and hashes).
 
-C<Int> and C<Real> are used for maps, and for C<optional> and C<oneof> fields, since native types
-always have a value.  They are also used for lists of C<uint64> and C<fixed64>.
-
-The other options say how a number is sent, using the name of the protobuf type.  An C<Int> or C<Real>
-always needs one, and so do native types that are sent in another way.  Maps have C<:key> if the keys are
-numbers:
-
-=begin code :lang<raku>
-  has int32 $.offset is rw is field(6, :sint32) = 0;
-  has Str %.sides{Int} is field(7, :key<int32>);
-=end code
-
-An C<Int> that is too big for its protobuf type is an error in C<encode>.  Native types with 32 bits wrap around.
-
-These decisions may change in the future; ideas are welcome!
+The type mappings may change in the future; ideas and PRs are welcome.
 
 =head1 GENERATING
 
