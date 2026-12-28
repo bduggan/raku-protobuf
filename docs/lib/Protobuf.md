@@ -88,9 +88,11 @@ class Album does Protobuf::Object is export {
 
 with types like `Str` and `int32`, and the trait `is field` to describe the protobuf index. The protobuf serialization format is intended to be backwards compatible, so new fields do not break deserialization of messages that do not have those new fields.
 
-Numbers use native types where possible: `int32`, `int64`, `uint32`, `uint64`, `num32` (a `float`), `num64` (a `double`), and `sint32`, `fixed32` etc. from `Protobuf::Types`. Native 32-bit integers that are too big wrap around, and so do negative numbers in unsigned types. Assigning to a native float needs a `Num`, like `1.5e0`, but `new` also takes `1.5`.
+Numbers use native types where possible: `int32`, `int64`, `uint32`, `uint64`, `num32` (a `float`), `num64` (a `double`), and `sint32`, `fixed32` etc.
 
-Types like `Int32` are objects, and an error if the number is too big. They are used for `optional` and `oneof` fields, which can be unset, for maps, and for lists of `uint64` and `fixed64`.
+Sometimes types like `Int32` are used -- for maps, lists, and `optional` and `oneof` fields.
+
+These decisions may change in the future; ideas are welcome!
 
 GENERATING
 ==========

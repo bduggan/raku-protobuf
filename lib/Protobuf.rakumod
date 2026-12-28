@@ -98,13 +98,11 @@ backwards compatible, so new fields do not break deserialization of messages
 that do not have those new fields.
 
 Numbers use native types where possible: C<int32>, C<int64>, C<uint32>, C<uint64>, C<num32>
-(a C<float>), C<num64> (a C<double>), and C<sint32>, C<fixed32> etc. from C<Protobuf::Types>.
-Native 32-bit integers that are too big wrap around, and so do negative numbers in unsigned types.  Assigning to a native float needs a C<Num>, like
-C<1.5e0>, but C<new> also takes C<1.5>.
+(a C<float>), C<num64> (a C<double>), and C<sint32>, C<fixed32> etc.
 
-Types like C<Int32> are objects, and an error if the number is too big.  They are used for
-C<optional> and C<oneof> fields, which can be unset, for maps, and for lists of C<uint64> and
-C<fixed64>.
+Sometimes types like C<Int32> are used -- for maps, lists, and C<optional> and C<oneof> fields.
+
+These decisions may change in the future; ideas are welcome!
 
 =head1 GENERATING
 
