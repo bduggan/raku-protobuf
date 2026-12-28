@@ -1,0 +1,64 @@
+#!/usr/bin/env raku
+
+use Test;
+use Protobuf::Grammar;
+
+plan 9;
+
+my \protobuf = Protobuf::Grammar.new;
+
+ok protobuf.parse('map<string, foo.Project> projects = 3;', :rule<mapField>), 'map';
+ok protobuf.parse('reserved 2, 15, 9 to 11;', :rule<reserved>), 'reserved';
+ok protobuf.parse('reserved "foo", \'bar\';', :rule<reserved>), 'reserved names';
+ok protobuf.parse('reserved -5 to -1;', :rule<reserved>), 'reserved negative range';
+is protobuf.parse('(a) = "x", (b) = "y"', :rule<fieldOptions>)<fieldOption>.elems, 2, 'two string options';
+
+ok protobuf.parse(q:to/PROTO/), 'enums, messages and options';
+syntax = "proto3";
+package  // comment
+  foo.bar;
+import public "other.proto";
+option java_package = "com.example.foo";
+enum EnumAllowingAlias {
+  option allow_alias = true;
+  UNKNOWN = 0;
+  BELOW = -1;
+  RUNNING = 2 [(custom_option) = "hello world"];
+  reserved 100;
+}
+message outer {
+  option (my_option).a = true;
+  message inner {   // Level 2
+    int64 ival = 1;
+  }
+  repeated inner inner_message = 2;
+  EnumAllowingAlias enum_field =3;
+  map<int32, string> my_map = 4;
+  repeated int32 samples = 5 [packed=true];
+  optional foo.bar nested_message = 6;
+  oneof foo {
+    string name = 7;
+    SubMessage sub_message = 9;
+  }
+}
+PROTO
+
+ok protobuf.parse(q:to/PROTO/), 'block comments, http options';
+/* license */
+syntax = "proto3"; /* one */ /* two
+ * three */
+option java_package = "com.example"; // "quoted"
+service Library {
+  rpc GetBook (Book) returns (Book) {
+    option (google.api.http) = {
+      get: "/v1/{name=shelves/*}" // a } in a comment
+      additional_bindings { get: "/v1/}" }
+    };
+  }
+}
+message Book {
+  string name = 1 [(rules) = { min: 1 }, deprecated = true];
+}
+PROTO
+
+ok protobuf.parse( $?FILE.IO.parent.sibling("eg/$_").slurp ), $_ for <helloworld.proto nested.proto>;

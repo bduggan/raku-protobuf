@@ -1,0 +1,68 @@
+use Test;
+use Protobuf::Generator;
+
+plan 14;
+
+my $root = $?FILE.IO.parent.parent;
+my $protos = $root.child: 't/protos';
+sub generator($file, *%options) {
+  Protobuf::Generator.new.read-proto: $file, |%options
+}
+sub source($text) {
+  my $gen = generator "syntax = \"proto3\";\n$text";
+  $gen.definition.file = 'test.proto';
+  $gen.module
+}
+
+is generator($root.child: 'eg/music.proto').module, $root.child('t/generated/Music.rakumod').slurp, 'music.proto';
+
+for 'common/track_list.proto' => 'Proto::Common::TrackList', 'a-b/2.proto' => 'Proto::AB::P2' {
+  my $definition = Protobuf::Definition.new: file => .key;
+  is Protobuf::Generator.new.module-name( $definition ), .value, "module for { .key }";
+}
+
+my $awkward = generator($protos.child: 'awkward_names.proto').module;
+unlike $awkward, /die/, 'comments and options are left out';
+like $awkward, /'has Int32 $.track_2 is rw is field(4) = 0;'/, 'no hyphen before a number';
+like $awkward, /'has Str $.new_ is rw is field(1)'/, 'an attribute cannot be called new';
+like $awkward, /'method Look(Nothing $request --> Supply)'/, 'a stream of responses';
+like $awkward, /'method Tell(Supply $requests --> Nothing)'/, 'a stream of requests';
+
+like source('message A { repeated int32 x = 1 [packed = false]; }'), /':!packed'/, 'not packed';
+throws-like { source 'import "b.proto"; message A { B x = 1; }' }, Exception, 'missing import',
+  message => 'A.x: the type B is not defined; these imports were not found: b.proto';
+
+# Write modules, and use them in another process, so that they are precompiled.
+my $dir = $*TMPDIR.child: "protobuf-test-$*PID";
+LEAVE run 'rm', '-r', ~$dir if $dir.d;
+
+my $playlist = generator $protos.child('playlist.proto'), path => ( $protos, $protos.child('elsewhere-too') );
+is $playlist.write(:$dir).elems, 4, 'imports from several directories';
+generator($protos.child: 'awkward_names.proto').write: :$dir;
+
+my $gen = generator 'syntax = "proto3"; package disc.v1; message Disc { int32 x = 1; }';
+is $gen.write( :$dir )».relative($dir), 'Proto/Disc/V1.rakumod', 'text is named after its package';
+
+sub raku($code) {
+  my $proc = run $*EXECUTABLE, '-I', $root.child('lib'), '-I', $dir, '-e', $code, :out, :err;
+  my $err = $proc.err.slurp: :close;
+  diag $err if $err;
+  $proc.out.slurp( :close ).trim
+}
+
+is raku(q:to/RAKU/), "7 PAPER Box::Kind::WOOD", 'awkward names';
+  use Proto::AwkwardNames;
+  my $box = Box.new:
+    inner => Box::Box.new( kind => Box::Kind::WOOD, other => Bag::Kind::PAPER ),
+    pocket => Bag::Pocket.new( kinds => { True => Bag::Kind::PAPER } ),
+    outer => Box.new( Str_ => Str_.new: release-year => 7 );
+  given Box.decode: $box.encode { print .outer.Str_.release-year, ' ', .pocket.kinds{True}, ' ', .inner.kind.raku }
+  RAKU
+
+is raku(q:to/RAKU/), 'Blue Note', 'a message with imported types';
+  use Proto::Playlist;
+  my $list = Playlist.new:
+    tracks => [ Proto::Common::Track::Track.new: name => 'one' ],
+    label => Proto::Elsewhere::Label::Label.new: name => 'Blue Note';
+  print Playlist.decode( $list.encode ).label.name;
+  RAKU

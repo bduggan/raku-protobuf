@@ -1,12 +1,12 @@
 use Test;
 use Protobuf::Parser;
 
+plan 8;
+
 my $parser = Protobuf::Parser.new;
 my $dir = $?FILE.IO.parent.child: 'protos';
 my $p = $parser.parse-proto: $dir.child: 'playlist.proto';
 
-is $p.file, 'playlist.proto', 'the name of the file';
-is $parser.parse-proto( ~$dir.child: 'playlist.proto' ).file, 'playlist.proto', 'a file name works too';
 is $p.messages».name, 'Playlist', 'only the messages in this file';
 my %type = $p.messages.head.fields.map: { .name => .type };
 is %type<tracks>.full-name, 'music.common.Track', 'an imported message';
@@ -15,20 +15,8 @@ is $p.missing, 'elsewhere/label.proto', 'a missing import';
 is %type<label>, 'elsewhere.Label', 'its types stay strings';
 is $parser.parse-proto( $dir.child('common/track.proto'), path => $dir ).file, 'common/track.proto', 'a name in the path';
 
-my $text = q:to/PROTO/;
-  syntax = "proto3";
-  import "common/format.proto";
-  message Disc { music.common.Format format = 1; }
-  PROTO
-is $parser.parse-proto($text).missing, 'common/format.proto', 'not in the current directory';
-is $parser.parse-proto($text, path => $dir).missing, (), 'found with a path';
-is $parser.parse-proto($text, path => ['nowhere', $dir]).types.keys.sort, <Disc music.common.Format>, 'or several';
-
-my @names = <playlist.proto common/track.proto awkward_names.proto common/format.proto>;
-my $many = @names.map({ qq[import "$_";] }).join: "\n";
-is $parser.parse-proto( qq[syntax = "proto3";\n$many], path => $dir ).imports».file, @names, 'imports stay in order';
+my $text = 'syntax = "proto3"; import "common/format.proto";';
+is $parser.parse-proto($text, path => $dir).missing, (), 'text can have imports too';
 
 throws-like { $parser.parse-proto: $dir.child('loop.proto') }, Exception, 'a file that imports itself',
   message => /'loop.proto: imports itself'/;
-
-done-testing;

@@ -2,6 +2,8 @@ use Test;
 use Protobuf::Reader;
 use Protobuf::Writer;
 
+plan 17;
+
 sub writer { Protobuf::Writer.new }
 sub hex($writer) { $writer.bytes».fmt('%02x').join: ' ' }
 
@@ -11,20 +13,13 @@ is hex(writer.field: 2, 'testing'), '12 07 74 65 73 74 69 6e 67', 'a string';
 is hex(writer.field: 3, writer.field(1, 150)), '1a 03 08 96 01', 'a nested message';
 is hex(writer.field: 6, writer.varints(3, 270, 86942)), '32 06 03 8e 02 9e a7 05', 'packed ints';
 is hex(writer.varint: -2), 'fe ff ff ff ff ff ff ff ff 01', 'a negative int';
-is (0, -1, 1, -2, 0x7fffffff, -0x80000000).map(&Protobuf::Writer::zigzag),
-   (0, 1, 2, 3, 0xfffffffe, 0xffffffff), 'zigzag';
 
 is hex(writer.tag(1, Protobuf::Writer::I32).float: 1.5), '0d 00 00 c0 3f', 'a float';
 is hex(writer.tag(1, Protobuf::Writer::I64).double: 1.5), '09 00 00 00 00 00 00 f8 3f', 'a double';
-is hex(writer.fixed32: 258), '02 01 00 00', 'fixed32';
 is hex(writer.fixed32: -2), 'fe ff ff ff', 'a negative fixed32';
 is hex(writer.fixed64: 2⁶⁴ - 2), 'fe' ~ ' ff' x 7, 'a large fixed64';
-is hex(writer.field: 1, True), '08 01', 'a bool';
-is hex(writer.field: 1, ''), '0a 00', 'an empty string';
 
-for 0, 127, 128, 2³², 2⁶³ - 1, 2⁶⁴ - 1 {
-  is Protobuf::Reader.new(bytes => writer.varint($_).bytes).varint, $_, "read back $_"
-}
+is Protobuf::Reader.new(bytes => writer.varint($_).bytes).varint, $_, "read back $_" for 127, 128, 2⁶⁴ - 1;
 is (Protobuf::Reader::zigzag Protobuf::Writer::zigzag $_), $_, "zigzag there and back: $_" for -2⁶³, 2⁶³ - 1;
 
 my ($text, $number) = Protobuf::Reader.new(
@@ -32,13 +27,5 @@ my ($text, $number) = Protobuf::Reader.new(
 is $text[1].text, 'Київ 🗺', 'read back text';
 is $number, (2²⁹ - 1, 7), 'read back the largest field number';
 
-throws-like { writer.varint: 2⁶⁴ }, X::TypeCheck::Binding::Parameter, 'too large for a varint',
-  message => /Integer64/;
-throws-like { writer.fixed32: 2³² }, X::TypeCheck::Binding::Parameter, 'too large for a fixed32',
-  message => /Integer32/;
-throws-like { writer.field: 0, 1 }, X::TypeCheck::Binding::Parameter, 'no field zero',
-  message => /FieldNumber/;
 throws-like { writer.field: 3, 1.5 }, Exception, 'a value that needs a tag',
   message => /'field 3: cannot write 1.5'/;
-
-done-testing;

@@ -1,0 +1,19 @@
+use Test;
+
+my @modules = <
+  Protobuf
+  Protobuf::Actions
+  Protobuf::Codec
+  Protobuf::Generator
+  Protobuf::Grammar
+  Protobuf::Model
+  Protobuf::Object
+  Protobuf::Parser
+  Protobuf::Reader
+  Protobuf::Types
+  Protobuf::Writer
+>;
+
+plan +@modules;
+
+use-ok $_ for @modules;

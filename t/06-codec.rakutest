@@ -1,0 +1,60 @@
+use Test;
+use lib $?FILE.IO.parent.child: 'generated';
+use Music;
+use Protobuf::Types;
+use Protobuf::Object;
+
+plan 18;
+
+# things that are not in music.proto
+class Label does Protobuf::Object {
+  has Str $.url is rw is field(1, :oneof<contact>);
+  has Int32 $.phone is rw is field(2, :oneof<contact>);
+  has Int32 @.years is field(3);
+  has Int32 @.codes is field(4, :!packed);
+  has Track $.jingle is rw is field(5);
+  has Track %.sides{Int32} is field(6);
+  has SInt32 $.offset is rw is field(7) = 0;
+  has Double $.rating is rw is field(8) = 0e0;
+}
+
+sub hex($bytes) { $bytes».fmt('%02x').join: ' ' }
+sub unhex($text) { Blob.new: $text.words.map: { :16($_) } }
+
+my $album = Album.new:
+  title => 'Zoë 🗺', format => VINYL, year => 0, charts => { uk => 1, us => 0 },
+  tracks => [ Track.new(name => 'one', seconds => 61), Track.new ];
+given Album.decode: $album.encode {
+  is .title, 'Zoë 🗺', 'text';
+  is .format, VINYL, 'an enum';
+  is .tracks».name, ('one', ''), 'a list of messages';
+  is-deeply .charts<uk us>, (1, 0), 'a map';
+  is .year, 0, 'an optional field with the default value';
+  is hex(.encode), hex($album.encode), 'the same bytes again';
+}
+
+my $label = Label.new:
+  phone => 5, years => [1, -1, 300], codes => [4, 0], jingle => Track.new(name => 'hi'),
+  sides => { 2 => Track.new(name => 'B') }, offset => -2, rating => 1.5;
+is hex($label.encode),
+  '10 05 1a 0d 01 ff ff ff ff ff ff ff ff ff 01 ac 02 20 04 20 00 2a 04 0a 02 68 69 '
+  ~ '32 07 08 02 12 03 0a 01 42 38 03 41 00 00 00 00 00 00 f8 3f', 'other kinds of fields';
+is hex(Label.decode($label.encode).encode), hex($label.encode), 'there and back';
+
+is hex(Album.new(title => '', format => UNKNOWN).encode), '', 'defaults are left out';
+is hex(Album.new(year => 0).encode), '28 00', 'optional is written if it is there';
+
+sub label($text) { Label.decode: unhex $text }
+is label('18 01 1a 02 02 03').years, (1, 2, 3), 'reads packed and not packed';
+is-deeply label('2a 02 10 05 2a 03 0a 01 61').jingle, Track.new(name => 'a', seconds => 5), 'messages are merged';
+nok label('0a 01 61 10 07').url.defined, 'the last of a oneof replaces the others';
+
+# from a newer version of the class
+my $newer = '10 05 a2 06 01 78';
+is hex(label($newer).encode), $newer, 'keep unknown fields';
+is hex(Album.decode(unhex '10 09').encode), '10 09', 'and unknown enum values';
+
+sub fails(&code, $message) { throws-like &code, Exception, "error: $message", message => /$message/ }
+fails { Album.new: titel => 'x' }, 'Album has no attribute named titel';
+fails { Label.new( url => 'a', phone => 1 ).encode }, 'Label: only one of url, phone can be set';
+fails { Album.decode: unhex '1a 02 08 80' }, 'Album.tracks: ';
