@@ -35,25 +35,22 @@ SYNOPSIS
     #   protolib
     #     └── Proto
     #         └── Music.rakumod
+    #
 
-    # Now use the code to serialized/deserialize
-    my $code = q:to/RAKU/;
+Now write another program that uses this code:
+
     use lib 'protolib';
     use Proto::Music;
 
-    my $album = Album.new:
+    my $album = Proto::Music::Album.new:
       name => "White Album",
       tracks => [
-        Track.new( name => "Back in the USSR" ),
-        Track.new( name => "Dear Prudence" )
+        Proto::Music::Track.new( name => "Back in the USSR" ),
+        Proto::Music::Track.new( name => "Dear Prudence" )
       ];
 
     my $bootleg = $album.decode(  $album.encode );
-    say $bootleg.tracks[1].name;
-    RAKU
-
-    $code.EVAL;
-    # Dear Prudence
+    say $bootleg.tracks[1].name; # Dear Prudence
 
 DESCRIPTION
 ===========
