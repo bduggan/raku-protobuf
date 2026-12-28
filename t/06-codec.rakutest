@@ -14,20 +14,20 @@ class Label does Protobuf::Object {
   has Int32 @.codes is field(4, :!packed);
   has Track $.jingle is rw is field(5);
   has Track %.sides{Int32} is field(6);
-  has sint32 $.offset is rw is field(7) = 0;
+  has SInt32 $.offset is rw is field(7) = 0;
   has num64 $.rating is rw is field(8) = 0e0;
 }
 
 class Numbers does Protobuf::Object {
   has uint32 $.a is rw is field(1) = 0;
   has uint64 $.b is rw is field(2) = 0;
-  has sint64 $.c is rw is field(3) = 0;
-  has fixed32 $.d is rw is field(4) = 0;
-  has fixed64 $.e is rw is field(5) = 0;
-  has sfixed32 $.f is rw is field(6) = 0;
-  has sfixed64 $.g is rw is field(7) = 0;
+  has SInt64 $.c is rw is field(3) = 0;
+  has Fixed32 $.d is rw is field(4) = 0;
+  has Fixed64 $.e is rw is field(5) = 0;
+  has SFixed32 $.f is rw is field(6) = 0;
+  has SFixed64 $.g is rw is field(7) = 0;
   has num32 $.h is rw is field(8) = 0e0;
-  has fixed32 @.i is field(9);
+  has Fixed32 @.i is field(9);
   has num64 @.j is field(10);
   has uint64 @.k is field(11);
 }
@@ -62,10 +62,10 @@ is hex(Label.decode($label.encode).encode), hex($label.encode), 'there and back'
 my $numbers = Numbers.new:
   a => 2³² - 1, b => 2⁶⁴ - 1, c => -2⁶³, d => 2³² - 1, e => 2⁶⁴ - 1, f => -2³¹, g => -2⁶³,
   h => 1.5, i => [2³² - 1, 0], j => [1, 2.5], k => [2⁶⁴ - 1, 1];
-is-deeply Numbers.decode($numbers.encode), $numbers, 'the largest and smallest native numbers';
+is-deeply Numbers.decode($numbers.encode), $numbers, 'the largest and smallest numbers';
 is $numbers.b, 2⁶⁴ - 1, 'a large unsigned number';
 is $numbers.j, (1, 2.5), 'floats can be made from other numbers';
-is hex(Numbers.new.encode), '', 'native defaults are left out';
+is hex(Numbers.new.encode), '', 'number defaults are left out';
 
 is hex(Album.new(title => '', format => UNKNOWN).encode), '', 'defaults are left out';
 is hex(Album.new(year => 0).encode), '28 00', 'optional is written if it is there';

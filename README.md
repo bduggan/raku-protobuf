@@ -91,9 +91,9 @@ class Album does Protobuf::Object is export {
 
 with types like `Str` and `int32`, and the trait `is field` to describe the protobuf index. The protobuf serialization format is intended to be backwards compatible, so new fields do not break deserialization of messages that do not have those new fields.
 
-Numbers use native types where possible: `int32`, `int64`, `uint32`, `uint64`, `num32` (a `float`), `num64` (a `double`), and `sint32`, `fixed32` etc.
+Numbers use native types where possible: `int32`, `int64`, `uint32`, `uint64`, `num32` (a `float`), and `num64` (a `double`).
 
-Sometimes types like `Int32` are used -- for maps, lists, and `optional` and `oneof` fields.
+Sometimes types like `Int32` are used -- for maps, lists, and `optional` and `oneof` fields. `SInt32`, `Fixed32`, `SFixed32` etc. are always used, since there are no native types for these.
 
 These decisions may change in the future; ideas are welcome!
 

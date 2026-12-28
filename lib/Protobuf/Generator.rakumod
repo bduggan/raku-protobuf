@@ -34,8 +34,8 @@ my %scalars =
   bool     => ( Bool     => 'False' ), string   => ( Str      => "''" ),
   bytes    => ( Blob     => 'Blob.new' );
 
-# Fields that always have a value use native types.
-my %native = |%scalars.values».key.grep( *.ends-with: <32 64>.any ).map({ $_ => .lc }),
+# Fields that always have a value use native types, if Rakudo has one.
+my %native = |<Int32 Int64 UInt32 UInt64>.map({ $_ => .lc }),
   Float => 'num32', Double => 'num64';
 
 # Generated code uses these types, so nothing else can have their names.
@@ -155,7 +155,7 @@ method !attribute($d, $message, $field) {
 
   return "has $type \%.{ $name }\{{ self!type: $d, $field.key-type }\} $is-field;" if $field.is-map;
   # Rakudo cannot push numbers from 2⁶³ to a native array of unsigned numbers.
-  my $boxed = $field.repeated ?? $type eq <UInt64 Fixed64>.any !! $field.optional || $field.oneof;
+  my $boxed = $field.repeated ?? $type eq 'UInt64' !! $field.optional || $field.oneof;
   $type = %native{ $type } // $type unless $boxed;
   return "has $type \@.$name $is-field;" if $field.repeated;
   $is-field ~= " = $_" with self!default: $d, $field;

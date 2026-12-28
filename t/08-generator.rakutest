@@ -39,7 +39,7 @@ my $types = source q:to/PROTO/;
     map<int32, int64> g = 6;
   }
   PROTO
-is $types.comb(/ 'has ' <( \S+ /), <num64 sint32 UInt64 Float Fixed32 Int64>, 'native types where possible';
+is $types.comb(/ 'has ' <( \S+ /), <num64 SInt32 UInt64 Float Fixed32 Int64>, 'native types where possible';
 
 throws-like { source 'import "b.proto"; message A { B x = 1; }' }, Exception, 'missing import',
   message => 'A.x: the type B is not defined; these imports were not found: b.proto';

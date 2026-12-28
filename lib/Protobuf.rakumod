@@ -98,9 +98,10 @@ backwards compatible, so new fields do not break deserialization of messages
 that do not have those new fields.
 
 Numbers use native types where possible: C<int32>, C<int64>, C<uint32>, C<uint64>, C<num32>
-(a C<float>), C<num64> (a C<double>), and C<sint32>, C<fixed32> etc.
+(a C<float>), and C<num64> (a C<double>).
 
 Sometimes types like C<Int32> are used -- for maps, lists, and C<optional> and C<oneof> fields.
+C<SInt32>, C<Fixed32>, C<SFixed32> etc. are always used, since there are no native types for these.
 
 These decisions may change in the future; ideas are welcome!
 

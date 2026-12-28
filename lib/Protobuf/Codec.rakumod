@@ -59,7 +59,7 @@ my %scalars =
 ;
 
 # Native types are sent the same way.
-my @sized = %scalars.keys.grep: *.ends-with: <32 64>.any;
+my @sized = <Int32 Int64 UInt32 UInt64>;
 %scalars{ @sized».lc } = %scalars{ @sized };
 %scalars<num32 num64> = %scalars<Float Double>;
 
