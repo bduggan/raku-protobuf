@@ -67,6 +67,8 @@ DESCRIPTION
 
 This is a collection of classes and modules for using Google Protocol Buffers, aka protobufs. Protobufs are a serialization format and a data description format. The latter comes in the form of typed class hierarchies in `.proto` files, so they are sometimes called "protos". Typically, the class hierarchy is used to generate code in a variety of languages -- each language then has its own way of converting the data into whatever types it supports.
 
+The proto3 binary format is supported, and passes all of the required and recommended tests for it in Google's [conformance suite](https://github.com/protocolbuffers/protobuf/tree/main/conformance) (714 tests, using version 37.0 of the test runner). JSON, the text format and proto2 are not supported (yet). See [the conformance directory](https://github.com/bduggan/raku-protobuf/tree/master/conformance) for how to run the tests.
+
 GENERATED CLASSES
 =================
 

@@ -71,6 +71,13 @@ called "protos". Typically, the class hierarchy is used to generate code in a va
 of languages -- each language then has its own way of converting the data into whatever
 types it supports.
 
+The proto3 binary format is supported, and passes all of the required and recommended tests for it
+in Google's L<conformance suite|https://github.com/protocolbuffers/protobuf/tree/main/conformance>
+(714 tests, using version 37.0 of the test runner).  JSON, the text format and proto2 are
+not supported (yet).  See
+L<the conformance directory|https://github.com/bduggan/raku-protobuf/tree/master/conformance>
+for how to run the tests.
+
 =head1 GENERATED CLASSES
 
 The classes that are generated look like this:
