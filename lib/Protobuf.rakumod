@@ -67,7 +67,7 @@ This is a collection of classes and modules for using Google Protocol Buffers, a
 protobufs.  protobufs are a serialization format as well as a way to describe a typed
 class hierarchy which is then used for serialization and deserialization.  Typically,
 the class hierarchy is used to generate code in a variety of languages which can then
-exhcnaged data through this serialization format.
+exchanged data.  The lingua francs ia the protobuf format.
 
 =head1 GENERATED CLASSES
 
