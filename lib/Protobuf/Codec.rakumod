@@ -75,7 +75,8 @@ sub short-name($type) { $type.^name.split('::').tail }
 sub kind-of($type, $scalar) {
   return Message-Kind.new: class => $type
     if $type.HOW ~~ Metamodel::ClassHOW and $type.^can: 'protobuf-layout';
-  return Enum-Kind.new: enum => $type if $type.HOW ~~ Metamodel::EnumHOW;
+  # Bool is also an enum, but any number except 0 is True
+  return Enum-Kind.new: enum => $type if $type.HOW ~~ Metamodel::EnumHOW and $type !~~ Bool;
   %scalars{ $scalar // %usual{ short-name $type } // return }
 }
 

@@ -1,7 +1,7 @@
 use Test;
 use Protobuf::Reader;
 
-plan 18;
+plan 19;
 
 sub reader(*@bytes) { Protobuf::Reader.new: :@bytes }
 
@@ -37,3 +37,4 @@ dies-ok { reader(0x0B).fields.eager }, 'groups are not supported';
 throws-like { reader(0x0A, 5, 1).fields.eager }, Exception, 'truncated',
   message => /'expected 5 more bytes, got 1'/;
 throws-like { reader(0x80 xx 11).varint }, Exception, 'endless varint', message => /'ten bytes'/;
+throws-like { reader(0x88, |(0x80 xx 7), 0, 1).fields.eager }, Exception, 'overlong tag', message => /'five bytes'/;

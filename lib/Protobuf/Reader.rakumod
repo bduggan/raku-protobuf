@@ -48,10 +48,18 @@ method take-bytes($n) {
   self.new: :$!bytes, :$!decoder, pos => $start, end => $!pos
 }
 
+# A field number and wire type, together in one number
+method !tag {
+  my $start = $!pos;
+  my $key = self.varint;
+  die 'a tag is longer than five bytes' if $!pos - $start > 5;
+  $key
+}
+
 # Each field's number and value, read as they are needed; nested messages are readers too
 method fields {
   gather while $!pos < $!end {
-    my $key = self.varint;
+    my $key = self!tag;
     take ($key +> 3, self!value: $key +& 7);
   }
 }
@@ -59,7 +67,7 @@ method fields {
 # Each field's number, wire type and value
 method records {
   gather while $!pos < $!end {
-    my $key = self.varint;
+    my $key = self!tag;
     take ($key +> 3, $key +& 7, self!value: $key +& 7);
   }
 }

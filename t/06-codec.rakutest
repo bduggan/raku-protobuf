@@ -3,7 +3,7 @@ use lib $?FILE.IO.parent.child: 'generated';
 use Music;
 use Protobuf::Object;
 
-plan 19;
+plan 20;
 
 # things that are not in music.proto
 class Label does Protobuf::Object {
@@ -15,6 +15,7 @@ class Label does Protobuf::Object {
   has Track %.sides{Int} is field(6, :key<int32>);
   has int32 $.offset is rw is field(7, :sint32) = 0;
   has num64 $.rating is rw is field(8) = 0e0;
+  has Bool $.signed is rw is field(9) = False;
 }
 
 class Unset does Protobuf::Object {
@@ -51,6 +52,7 @@ sub label($text) { Label.decode: unhex $text }
 is label('18 01 1a 02 02 03').years, (1, 2, 3), 'reads packed and not packed';
 is-deeply label('2a 02 10 05 2a 03 0a 01 61').jingle, Track.new(name => 'a', seconds => 5), 'messages are merged';
 nok label('0a 01 61 10 07').url.defined, 'the last of a oneof replaces the others';
+is hex(label('48 80 02').encode), '48 01', 'any number except 0 is True';
 
 # from a newer version of the class
 my $newer = '10 05 a2 06 01 78';

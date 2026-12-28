@@ -24,9 +24,10 @@ regex octalDigit { <[0..7]> }
 # hexDigit     = "0" … "9" | "A" … "F" | "a" … "f"
 regex hexDigit { <[0..9A..Fa..f]> }
 
-# ident = letter { letter | decimalDigit | "_" }
+# ident = ( letter | "_" ) { letter | decimalDigit | "_" }
+# The spec starts with a letter, but protoc also allows _
 regex ident {
-  <.letter>
+  [ <.letter> | "_" ]
   [ <.letter> | <.decimalDigit> | "_" ]*
 }
 
