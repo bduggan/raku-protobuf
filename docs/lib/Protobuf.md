@@ -9,6 +9,7 @@ SYNOPSIS
     use Protobuf::Parser;
     use Protobuf::Generator;
 
+    # start with a proto def (files work too)
     my $str = q:to/PROTO/;
       syntax = "proto3";
       package music;
@@ -22,16 +23,20 @@ SYNOPSIS
       }
       PROTO
 
+    # parse it to a Proto::Defintion
     my $p = Protobuf::Parser.new;
     my $def = $p.parse-proto: $str;
 
+    # generate code
     my $g = Protobuf::Generator.new(definition => $def);
-    $g.write: dir => 'protolib', :replace;
+    $g.write: dir => 'protolib';
+
     # generates
     #   protolib
     #     └── Proto
     #         └── Music.rakumod
 
+    # Now use the code to serialized/deserialize
     my $code = q:to/RAKU/;
     use lib 'protolib';
     use Proto::Music;
@@ -86,13 +91,13 @@ OTHER MODULES
 
 For further fascinating reading, here are the other classes. Note that for lightweight serialization and deserialization (e.g. for things like mapbox vector tiles) you can just use the reader and writer classes directly for speed and convenience.
 
-  * `Protobuf::Reader` and `Protobuf::Writer` -- the wire format, look ma, no `.proto` file
+  * [`Protobuf::Reader`](https://github.com/bduggan/raku-protobuf/blob/master/docs/lib/Protobuf/Reader.md) and [`Protobuf::Writer`](https://github.com/bduggan/raku-protobuf/blob/master/docs/lib/Protobuf/Writer.md) -- the wire format, look ma, no `.proto` file
 
   * `Protobuf::Object` -- meta object description including the `is field` trait
 
-  * `Protobuf::Generator` -- code generator
+  * [`Protobuf::Generator`](https://github.com/bduggan/raku-protobuf/blob/master/docs/lib/Protobuf/Generator.md) -- code generator
 
-  * `Protobuf::Parser` -- for parsing, which makes use of the fun...
+  * [`Protobuf::Parser`](https://github.com/bduggan/raku-protobuf/blob/master/docs/lib/Protobuf/Parser.md) -- for parsing, which makes use of the fun...
 
   * `Protobuf::Grammar` and `Protobuf::Actions` -- used by the parser
 

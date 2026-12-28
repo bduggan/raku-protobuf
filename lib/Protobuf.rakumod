@@ -11,6 +11,7 @@ Protobuf - Tools for working with Google Protocol Buffers
     use Protobuf::Parser;
     use Protobuf::Generator;
 
+    # start with a proto def (files work too)
     my $str = q:to/PROTO/;
       syntax = "proto3";
       package music;
@@ -24,16 +25,20 @@ Protobuf - Tools for working with Google Protocol Buffers
       }
       PROTO
 
+    # parse it to a Proto::Defintion
     my $p = Protobuf::Parser.new;
     my $def = $p.parse-proto: $str;
 
+    # generate code
     my $g = Protobuf::Generator.new(definition => $def);
-    $g.write: dir => 'protolib', :replace;
+    $g.write: dir => 'protolib';
+
     # generates
     #   protolib
     #     └── Proto
     #         └── Music.rakumod
 
+    # Now use the code to serialized/deserialize
     my $code = q:to/RAKU/;
     use lib 'protolib';
     use Proto::Music;
