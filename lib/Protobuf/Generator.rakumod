@@ -34,8 +34,12 @@ my %scalars =
   bool     => ( Bool     => 'False' ), string   => ( Str      => "''" ),
   bytes    => ( Blob     => 'Blob.new' );
 
+# Fields that always have a value use native types.
+my %native = |%scalars.values».key.grep( *.ends-with: <32 64>.any ).map({ $_ => .lc }),
+  Float => 'num32', Double => 'num64';
+
 # Generated code uses these types, so nothing else can have their names.
-my $type-names = set |%scalars.values».key, <Protobuf Supply Int Real Any Mu Nil True False>;
+my $type-names = set |%scalars.values».key, |%native.values, <Protobuf Supply Int Real Any Mu Nil True False>;
 
 # An attribute with one of these names would hide a method that every object needs.
 my $method-names = set <
@@ -150,6 +154,9 @@ method !attribute($d, $message, $field) {
   my $is-field = "is field({ @options.join: ', ' })";
 
   return "has $type \%.{ $name }\{{ self!type: $d, $field.key-type }\} $is-field;" if $field.is-map;
+  # Rakudo cannot push numbers from 2⁶³ to a native array of unsigned numbers.
+  my $boxed = $field.repeated ?? $type eq <UInt64 Fixed64>.any !! $field.optional || $field.oneof;
+  $type = %native{ $type } // $type unless $boxed;
   return "has $type \@.$name $is-field;" if $field.repeated;
   $is-field ~= " = $_" with self!default: $d, $field;
   "has $type \$.$name is rw $is-field;"

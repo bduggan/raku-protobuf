@@ -11,7 +11,7 @@ class Search {...}
 
 class Track does Protobuf::Object is export {
   has Str $.name is rw is field(1) = '';
-  has Int32 $.seconds is rw is field(2) = 0;
+  has int32 $.seconds is rw is field(2) = 0;
 }
 
 class Album does Protobuf::Object is export {

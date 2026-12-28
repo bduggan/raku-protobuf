@@ -76,6 +76,11 @@ The classes that are generated look like this:
 =begin code :lang<raku>
 our enum Format is export (:UNKNOWN(0), :VINYL(1), :CASSETTE(2));
 
+class Track does Protobuf::Object is export {
+  has Str $.name is rw is field(1) = '';
+  has int32 $.seconds is rw is field(2) = 0;
+}
+
 class Album does Protobuf::Object is export {
   has Str $.title is rw is field(1) = '';
   has Format $.format is rw is field(2) = Format::UNKNOWN;
@@ -85,10 +90,19 @@ class Album does Protobuf::Object is export {
 }
 =end code
 
-with types like C<Str> and C<Int32>, and the trait C<is field> to describe
+with types like C<Str> and C<int32>, and the trait C<is field> to describe
 the protobuf index.  The protobuf serialization format is intended to be
 backwards compatible, so new fields do not break deserialization of messages
 that do not have those new fields.
+
+Numbers use native types where possible: C<int32>, C<int64>, C<uint32>, C<uint64>, C<num32>
+(a C<float>), C<num64> (a C<double>), and C<sint32>, C<fixed32> etc. from C<Protobuf::Types>.
+Native 32-bit integers that are too big wrap around, and so do negative numbers in unsigned types.  Assigning to a native float needs a C<Num>, like
+C<1.5e0>, but C<new> also takes C<1.5>.
+
+Types like C<Int32> are objects, and an error if the number is too big.  They are used for
+C<optional> and C<oneof> fields, which can be unset, for maps, and for lists of C<uint64> and
+C<fixed64>.
 
 =head1 GENERATING
 

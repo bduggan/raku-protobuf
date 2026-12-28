@@ -25,7 +25,7 @@ role Protobuf::Object {
   method unknown-fields is rw { $!unknown-fields }
 
   method new(*%values) {
-    my %changed = self.protobuf-layout.check: %values;
+    my %changed := self.protobuf-layout.check: %values;
     self.bless: |%values, |%changed
   }
 

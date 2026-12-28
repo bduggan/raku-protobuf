@@ -58,6 +58,11 @@ my %scalars =
   Blob     => scalar( LEN,    -> $w, $b { $w.prefixed: $b },       { .blob } ),
 ;
 
+# Native types are sent the same way.
+my @sized = %scalars.keys.grep: *.ends-with: <32 64>.any;
+%scalars{ @sized».lc } = %scalars{ @sized };
+%scalars<num32 num64> = %scalars<Float Double>;
+
 sub short-name($type) { $type.^name.split('::').tail }
 
 sub kind-of($type) {
@@ -77,6 +82,7 @@ class Field {
   has Bool $.repeated = $!attribute.name.starts-with: '@';
   has Bool $.is-map = $!attribute.name.starts-with: '%';
   has $.type = $!repeated || $!is-map ?? $!attribute.type.of !! $!attribute.type;
+  has Bool $.native = $!type.HOW ~~ Metamodel::NativeHOW;
   has $.kind = kind-of $!type;
   has $.key-type = $!is-map ?? $!attribute.type.keyof !! Nil;
   has $.key-kind = $!is-map ?? kind-of( $!key-type ) !! Nil;
@@ -84,8 +90,26 @@ class Field {
   # Is "not set" different from having the default value?
   has Bool $.has-presence = so %!options<optional> || $!oneof || $!kind ~~ Message-Kind;
 
-  # The container, so this can be assigned to
+  submethod TWEAK {
+    die "$!name is always set, since { $!type.^name } is a native type; use a type like Int32"
+      if $!native and %!options<optional> || $!oneof;
+  }
+
+  # The container, unless the type is native
   method of($object) is raw { $!attribute.get_value: $object }
+
+  # Native attributes have no container to assign to.
+  method set($object, $value) {
+    return $!attribute.set_value: $object, $value if $!native;
+    $!attribute.get_value( $object ) = $value
+  }
+
+  # Native floats need a Num, but 1 and 1.5 are fine for a new object.
+  method to-nums($value) {
+    $!repeated ?? $value».&to-num !! to-num $value
+  }
+
+  sub to-num(Real $n) { $n.Num }
 
   # Keys are often strings, like in { 1 => 'one' }
   method to-keys(%values) {
@@ -109,6 +133,7 @@ class Layout {
   has %.by-name = @!fields.map: { .name => $_ };
   has %.by-number = @!fields.map: { .number => $_ };
   has @!keyed-maps = @!fields.grep: { .is-map && .key-type !~~ Str };
+  has @!floats = @!fields.grep: { .native && .type ~~ Num };
   has %.oneofs = @!fields.grep( *.oneof ).classify: *.oneof;
   has $.name = short-name $!class;
 
@@ -117,7 +142,10 @@ class Layout {
     for %values.keys.grep: { !%!by-name{ $_ } } {
       die "$!name has no attribute named $_"
     }
-    @!keyed-maps.grep({ %values{ .name } ~~ Associative }).map({ .name => .to-keys: %values{ .name } }).Hash
+    # In a Map, since native arrays cannot be filled from a list in a container
+    Map.new:
+      |@!keyed-maps.grep({ %values{ .name } ~~ Associative }).map({ .name => .to-keys: %values{ .name } }),
+      |@!floats.grep({ %values{ .name }:exists }).map({ .name => .to-nums: %values{ .name } })
   }
 }
 
@@ -212,7 +240,7 @@ sub read-field($object, $field, $wire, $raw) {
   if $field.kind ~~ Message-Kind and $current.defined {
     merge $current, $raw;
   } else {
-    $current = $field.kind.read( $raw ) // return False;
+    $field.set: $object, $field.kind.read( $raw ) // return False;
   }
   with $field.oneof {
     .of( $object ) = Nil for $object.protobuf-layout.oneofs{ $_ }.grep: * !=== $field;
@@ -223,12 +251,13 @@ sub read-field($object, $field, $wire, $raw) {
 sub read-list($object, $field, $wire, $raw) {
   my $kind = $field.kind;
   my @values := $field.of: $object;
+  # Assign by index, since push fails for large numbers in a native uint64 array.
   if $wire == $kind.wire {
-    @values.push: $kind.read( $raw ) // return False;
+    @values[ +@values ] = $kind.read( $raw ) // return False;
   } elsif $wire == LEN {
     until $raw.done {
       my $item = $kind.wire == VARINT ?? $raw.varint !! $raw;
-      with $kind.read: $item { @values.push: $_ }
+      with $kind.read: $item { @values[ +@values ] = $_ }
       else { keep-unknown $object, $field.number, VARINT, $item }
     }
   } else {
